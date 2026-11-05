@@ -49,7 +49,7 @@ x-shared:
       # Partono come delayed job in background, con retry/backoff se l'SMTP rifiuta.
       # Per limitare le raffiche verso il relay SMTP: impostare qui 1 per serializzare gli invii
       # (default dell'immagine non verificato). Il canale SMTP in uscita e' nel DB di Zammad
-      # (Admin > Channels > Email > Outbound), non in questo repo.
+      # (Admin > Channels > Email > Outbound), non in questo repo
       ZAMMAD_PROCESS_DELAYED_JOBS_WORKERS:
       # ZAMMAD_SESSION_JOBS_CONCURRENT is deprecated, please use ZAMMAD_PROCESS_SESSIONS_JOBS_WORKERS instead.
       ZAMMAD_SESSION_JOBS_CONCURRENT:
