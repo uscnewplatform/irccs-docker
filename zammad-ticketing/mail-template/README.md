@@ -21,3 +21,7 @@ Se il diff e' vuoto basta aggiornare il nome del file; altrimenti riportare le n
 ## Provarlo
 Dopo `docker compose up -d`, mandare una mail di prova (Query ad alta priorita') e controllarla in Gmail su PC e telefono.
 Il file e' letto a ogni invio: dopo una modifica basta ricreare i container (`docker compose up -d --force-recreate zammad-scheduler zammad-railsserver`).
+
+
+Nota: nel `<style>` del template non mettere commenti con `<`, `>` o virgolette (come il testo "<style>"): Gmail puo' leggerli
+come markup e scartare le regole che seguono. Usare solo selettori semplici (`[attr="valore"]`, niente `[attr*=]`).
