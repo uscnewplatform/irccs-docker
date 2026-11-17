@@ -110,6 +110,25 @@ I microservizi di sistema (es. `irccs-microservice-crf-tac`) usano il service ac
 . **Authorization** → **Permissions** → crea permission (risorsa + policy)
 . Esporta realm aggiornato in `keycloak-config/realm-export/pascale-realm_2.0.json`
 
+== Allineare un realm già avviato: consensi `$amend` e `$provenance`
+
+Il `realm-export` contiene già le autorizzazioni delle operazioni sui consensi introdotte con la nota obbligatoria (microservizio `anagrafica-pazienti`, rotta `/Consent`), ma un realm in esecuzione ha stato proprio e il `realm-export` si applica solo a un import nuovo. Su un Keycloak già avviato (staging, produzione) si lancia lo script idempotente `setup/10-keycloak/add-consent-amend-authz.py`:
+
+* aggiunge l'uri `/fhir/Consent/{id}/$provenance` a *Base Consent Resource* (la lettura è già coperta da *Read Consent Permission*);
+* crea la risorsa *Amend Consent Resource* (`/fhir/Consent/{id}/$amend`, scope `POST`);
+* crea *Amend Consent Permission* con le stesse policy di *Update Consent Permission* (*Admin Group Policy*, *Update Consent Policy*, *Admin Role Policy*): chi può modificare un consenso può amendarlo. Non servono nuovi ruoli (`consent:update`).
+
+Senza queste risorse la rotta cade sulla sola *Admin Resource* (`/fhir/*`) e chi non è admin riceve 403.
+
+[source,bash]
+----
+KC_URL=http://localhost:9445 REALM=pascale ADMIN_USER=admin ADMIN_PASS=*** \
+python3 setup/10-keycloak/add-consent-amend-authz.py --dry-run   # solo elenco
+python3 setup/10-keycloak/add-consent-amend-authz.py             # applica; rilanciarlo non cambia nulla
+----
+
+Dopo l'esecuzione gli utenti con sessione aperta devono rifare il login.
+
 == Creazione Provider "scan-claims"
 
 Per installare il provider `scan-claims` su Keycloak e aggiungerlo al client IRCCS:
