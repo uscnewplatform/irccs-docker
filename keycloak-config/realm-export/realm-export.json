@@ -6228,7 +6228,8 @@
             "attributes": {},
             "uris": [
               "/fhir/Consent/{id}",
-              "/fhir/Consent/$bulk_delete"
+              "/fhir/Consent/$bulk_delete",
+              "/fhir/Consent/{id}/$provenance"
             ],
             "scopes": [
               {
@@ -6239,6 +6240,22 @@
               },
               {
                 "name": "PUT"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
+            "name": "Amend Consent Resource",
+            "type": "Consent",
+            "ownerManagedAccess": false,
+            "displayName": "Amend Consent Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/Consent/{id}/$amend"
+            ],
+            "scopes": [
+              {
+                "name": "POST"
               }
             ],
             "icon_uri": ""
@@ -12204,6 +12221,18 @@
             "config": {
               "resources": "[\"Base Consent Resource\"]",
               "scopes": "[\"PUT\"]",
+              "applyPolicies": "[\"Admin Group Policy\",\"Update Consent Policy\",\"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Amend Consent Permission",
+            "description": "",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Amend Consent Resource\"]",
+              "scopes": "[\"POST\"]",
               "applyPolicies": "[\"Admin Group Policy\",\"Update Consent Policy\",\"Admin Role Policy\"]"
             }
           },
