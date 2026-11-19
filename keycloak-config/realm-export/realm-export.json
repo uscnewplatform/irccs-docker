@@ -6837,6 +6837,38 @@
               }
             ],
             "icon_uri": ""
+          },
+          {
+            "name": "Dicom Upload Resource",
+            "type": "ImagingStudy",
+            "ownerManagedAccess": false,
+            "displayName": "Dicom Upload Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/dicom/upload/chunk"
+            ],
+            "scopes": [
+              {
+                "name": "POST"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
+            "name": "Dicom Download Resource",
+            "type": "ImagingStudy",
+            "ownerManagedAccess": false,
+            "displayName": "Dicom Download Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/dicom/{taskId}/download"
+            ],
+            "scopes": [
+              {
+                "name": "GET"
+              }
+            ],
+            "icon_uri": ""
           }
         ],
         "policies": [
@@ -13356,6 +13388,30 @@
               "resources": "[\"Create PractitionerRole Resource\"]",
               "scopes": "[\"GET\"]",
               "applyPolicies": "[\"Admin Group Policy\",\"Search PractitionerRole Policy\",\"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Dicom Upload Permission",
+            "description": "Same role as imagingstudy:create - /fhir/dicom/* previously fell to the generic Admin Resource catch-all (superadmin-only).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Dicom Upload Resource\"]",
+              "scopes": "[\"POST\"]",
+              "applyPolicies": "[\"Create ImagingStudy Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Dicom Download Permission",
+            "description": "Same role as imagingstudy:read - /fhir/dicom/* previously fell to the generic Admin Resource catch-all (superadmin-only).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Dicom Download Resource\"]",
+              "scopes": "[\"GET\"]",
+              "applyPolicies": "[\"Read ImagingStudy Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
             }
           }
         ],
