@@ -6869,6 +6869,40 @@
               }
             ],
             "icon_uri": ""
+          },
+          {
+            "name": "Totp Resource",
+            "type": "QuestionnaireResponse",
+            "ownerManagedAccess": false,
+            "displayName": "Totp Resource",
+            "attributes": {},
+            "uris": [
+              "/totp/generate",
+              "/totp/verify",
+              "/totp/consume"
+            ],
+            "scopes": [
+              {
+                "name": "POST"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
+            "name": "Bundle Batch Resource",
+            "type": "Bundle",
+            "ownerManagedAccess": false,
+            "displayName": "Bundle Batch Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/Bundle/$batch"
+            ],
+            "scopes": [
+              {
+                "name": "POST"
+              }
+            ],
+            "icon_uri": ""
           }
         ],
         "policies": [
@@ -13412,6 +13446,30 @@
               "resources": "[\"Dicom Download Resource\"]",
               "scopes": "[\"GET\"]",
               "applyPolicies": "[\"Read ImagingStudy Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Totp Permission",
+            "description": "OTP e firma SAE: stesso ruolo di questionnaireresponse:create/update (chi compila o aggiorna una QuestionnaireResponse puo' firmarla). Il token dell'utente e' inoltrato da studio-clinico a notification. Prima /totp/* cadeva su Admin Resource (solo superadmin).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Totp Resource\"]",
+              "scopes": "[\"POST\"]",
+              "applyPolicies": "[\"Create QuestionnaireResponse Policy\", \"Update QuestionnaireResponse Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Bundle Batch Permission",
+            "description": "FHIR batch di sole ricerche: basta poter cercare uno dei tipi ammessi nel batch (ogni entry e' poi riautorizzata dal servizio con il token del chiamante). Senza, POST /fhir/Bundle/$batch cadeva su /fhir/Bundle/{id} (solo DELETE/GET/PUT).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Bundle Batch Resource\"]",
+              "scopes": "[\"POST\"]",
+              "applyPolicies": "[\"Search ResearchSubject Policy\", \"Search Observation Policy\", \"Search Encounter Policy\", \"Search Consent Policy\", \"Search ActivityDefinition Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
             }
           }
         ],
