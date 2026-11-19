@@ -3,7 +3,8 @@
 #   - stato ticket "annuncio" (le news di studio)
 #   - trigger "Ticket - presa in carico alla risposta" (new / pending reminder -> open alla prima risposta)
 #   - impostazioni: fuso orario, mittente delle email, registrazione utenti spenta
-#   - (con EMAIL_FROM) indirizzo mittente e assegnazione a tutti i gruppi + notification_sender
+#   - (con MAIL_FROM_ADDRESS) posta in uscita: delega a configure_zammad_mail.sh (notification_sender, canale SMTP, indirizzo mittente,
+#     assegnazione ai gruppi). Qui NON si crea piu' un indirizzo senza canale: Zammad non spedirebbe gli articoli email.
 #   - (con --disable-low-priority) priorita' "1 low" disattivata
 # Attributi, webhook, trigger e job delle email, spegnimento dei trigger nativi: li fanno gli altri script di questa cartella.
 #
@@ -13,10 +14,11 @@
 #   --no-takeover-trigger  non crea il trigger "presa in carico alla risposta" (scelta di processo: new/pending -> open alla prima risposta)
 #   --no-settings          non tocca le impostazioni (fuso, mittente, registrazione utenti): utile se il cliente ha gia' le sue
 # I trigger/job nativi che mandavano email li spegne disable_zammad_native_emails.sh (nomi di fabbrica inclusi).
-#   Variabili facoltative: EMAIL_FROM=noreply@cliente.it  EMAIL_FROM_NAME="CLIENTE - Ticket"  ZAMMAD_TIMEZONE=Europe/Rome
+#   Variabili facoltative: ZAMMAD_TIMEZONE (es. Europe/Rome; senza, il fuso non si tocca); per la posta in uscita MAIL_FROM_ADDRESS,
+#   MAIL_FROM_NAME, SMTP_*, IMAP_* (vedi configure_zammad_mail.sh; EMAIL_FROM/EMAIL_FROM_NAME valgono come MAIL_FROM_*)
 #
 # Senza --apply elenca soltanto. Idempotente: cio' che c'e' gia' non si tocca. Il token e' letto dall'ambiente e non compare mai in output.
-# Dopo che il microservizio Zammad ha sincronizzato i gruppi (centri nuovi) rilanciare con EMAIL_FROM per assegnare l'indirizzo ai gruppi nuovi.
+# Dopo che il microservizio Zammad ha sincronizzato i gruppi (centri nuovi) rilanciare con MAIL_FROM_ADDRESS per assegnare l'indirizzo ai gruppi nuovi.
 # Il canale SMTP e il login SSO (credenziali) restano manuali: vedi config/README.md.
 set -euo pipefail
 
@@ -37,7 +39,8 @@ for a in "$@"; do
 done
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 export API APPLY LOW NO_TRIGGER NO_SETTINGS CONFIG_DIR="$HERE/config" ZAMMAD_TOKEN
-export EMAIL_FROM="${EMAIL_FROM:-}" EMAIL_FROM_NAME="${EMAIL_FROM_NAME:-}" ZAMMAD_TIMEZONE="${ZAMMAD_TIMEZONE:-}"
+export ZAMMAD_TIMEZONE="${ZAMMAD_TIMEZONE:-}"
+MAIL_FROM_ADDRESS="${MAIL_FROM_ADDRESS:-${EMAIL_FROM:-}}"   # EMAIL_FROM: nome storico, ancora accettato
 
 python3 -I - <<'PY'
 import json, os, sys, urllib.request, urllib.error
@@ -104,9 +107,6 @@ settings = {s["name"]: s for s in call("GET", "settings")}
 want = dict(load("settings.json")["applica"])
 if os.environ.get("ZAMMAD_TIMEZONE"):
     want["timezone_default"] = os.environ["ZAMMAD_TIMEZONE"]
-if os.environ["EMAIL_FROM"]:
-    name = os.environ["EMAIL_FROM_NAME"] or "Ticket"
-    want["notification_sender"] = f'"{name}" <{os.environ["EMAIL_FROM"]}>'
 for k, v in ({} if NO_SETTINGS else want).items():
     s = settings.get(k)
     if s is None:
@@ -115,29 +115,6 @@ for k, v in ({} if NO_SETTINGS else want).items():
         todo(f"impostazione {k}")
     else:
         todo(f"imposta {k}", lambda i=s["id"], v=v: call("PUT", f"settings/{i}", {"state_current": {"value": v}}))
-
-# ---- indirizzo mittente e gruppi
-if os.environ["EMAIL_FROM"]:
-    addr = os.environ["EMAIL_FROM"].lower()
-    ea = {a["email"].lower(): a for a in call("GET", "email_addresses")}
-    if addr in ea:
-        eid = ea[addr]["id"]
-        todo(f"indirizzo mittente (id {eid})")
-    else:
-        eid = None
-        def make():
-            global eid
-            eid = call("POST", "email_addresses", {"name": os.environ["EMAIL_FROM_NAME"] or "Ticket", "email": addr, "active": True})["id"]
-        todo("crea indirizzo mittente", make)
-    n = 0
-    for g in call("GET", "groups"):
-        if g.get("active") and not g.get("email_address_id"):
-            n += 1
-            if APPLY and eid:
-                call("PUT", f"groups/{g['id']}", {"email_address_id": eid})
-    print(f"{'assegnati' if APPLY else 'da assegnare'}: {n} gruppi senza indirizzo mittente")
-else:
-    print("saltato      : indirizzo mittente (imposta EMAIL_FROM e EMAIL_FROM_NAME per crearlo e assegnarlo ai gruppi)")
 
 # ---- priorita' bassa
 if LOW:
@@ -151,3 +128,12 @@ if LOW:
 if not APPLY:
     print("Nessuna modifica fatta: aggiungere --apply per applicare.")
 PY
+
+# ---- posta in uscita (notification_sender, canale SMTP, indirizzo mittente, gruppi): la gestisce configure_zammad_mail.sh
+if [ -n "${MAIL_FROM_ADDRESS:-}" ]; then
+  export MAIL_FROM_ADDRESS
+  echo "-- posta in uscita (configure_zammad_mail.sh) --"
+  if [ "$APPLY" = "yes" ]; then "$HERE/configure_zammad_mail.sh" "$API" --apply; else "$HERE/configure_zammad_mail.sh" "$API"; fi
+else
+  echo "saltato      : posta in uscita (imposta MAIL_FROM_ADDRESS e SMTP_*: vedi configure_zammad_mail.sh)"
+fi

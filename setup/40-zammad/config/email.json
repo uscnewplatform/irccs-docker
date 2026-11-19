@@ -1,20 +1,46 @@
 {
-  "_commento": "Mittente delle email. Zammad rifiuta (422 'no email address configured') di spedire un messaggio da un ticket il cui gruppo non ha un indirizzo email: tutti i gruppi devono avere lo stesso indirizzo mittente. Va rieseguito apply_zammad_config.sh dopo che il sync del microservizio ha creato i gruppi nuovi (ogni centro porta i suoi). Il canale di invio SMTP contiene credenziali e host del cliente: si configura a mano (Admin -> Canali -> Email -> Notifiche).",
+  "_commento": "Posta in uscita di Zammad. Descrive la struttura che configure_zammad_mail.sh crea con i valori del cliente (variabili MAIL_FROM_*, SMTP_*, IMAP_*): nessun valore reale e nessuna credenziale nel repo. Zammad spedisce gli articoli email dei ticket dal canale (area Email::Account) dell'indirizzo mittente del gruppo del ticket: senza canale attivo l'invio fallisce ('No channel defined for email_address'), senza indirizzo sul gruppo risponde 422 ('no email address configured'). Va rieseguito configure_zammad_mail.sh dopo che il sync del microservizio ha creato i gruppi nuovi.",
   "indirizzo_mittente": {
-    "name": "<NOME> - Ticket",
-    "email": "<noreply@cliente.it>",
+    "name": "<MAIL_FROM_NAME>",
+    "email": "<MAIL_FROM_ADDRESS>",
     "active": true,
     "assegnato_a": "tutti i gruppi attivi"
   },
+  "impostazione": {
+    "notification_sender": "\"<MAIL_FROM_NAME>\" <MAIL_FROM_ADDRESS>"
+  },
   "canale_notifiche": {
     "area": "Email::Notification",
+    "endpoint": "POST /api/v1/channels_email_notification",
     "adapter": "smtp",
-    "host": "<host SMTP del cliente>",
-    "port": 25,
-    "ssl": false,
-    "ssl_verify": false,
-    "enable_starttls_auto": false,
-    "domain": "<dominio del server Zammad>",
-    "nota": "In produzione: relay interno senza autenticazione. Il canale 'sendmail' installato di default resta disattivo."
+    "options": {
+      "host": "<SMTP_HOST>",
+      "port": "<SMTP_PORT, default 587>",
+      "user": "<SMTP_USER>",
+      "password": "<SMTP_PASSWORD: solo da ambiente>",
+      "ssl": "<true con SMTP_SECURITY=ssl>",
+      "enable_starttls_auto": "<true con SMTP_SECURITY=starttls>"
+    },
+    "nota": "Zammad lo salva solo dopo una prova reale del relay (email di prova a un indirizzo esterno). Il canale 'sendmail' di fabbrica resta disattivo."
+  },
+  "canale_email_mittente": {
+    "area": "Email::Account",
+    "endpoint": "POST /api/v1/channels_email_verify",
+    "outbound": {
+      "adapter": "smtp",
+      "options": "come sopra"
+    },
+    "inbound": {
+      "adapter": "imap",
+      "options": {
+        "host": "<IMAP_HOST>",
+        "port": "<IMAP_PORT, default 993>",
+        "user": "<IMAP_USER>",
+        "password": "<IMAP_PASSWORD: solo da ambiente>",
+        "ssl": "ssl | starttls | off",
+        "folder": "INBOX"
+      }
+    },
+    "nota": "Zammad crea il canale solo se riceve indietro l'email di prova dalla casella IMAP (fino a ~45 s): serve una casella in ingresso dedicata all'indirizzo mittente. Senza IMAP_HOST il canale si crea da interfaccia (Admin -> Canali -> Email -> Nuovo account)."
   }
 }

@@ -14,7 +14,7 @@ Argomenti:
 
 Esempi:
     python3 import-eortc-v1.py eortc-qlq-c30.xlsx --bundle-only
-    python3 import-eortc-v1.py eortc-qlq-c30.xlsx https://hapi.irccs.infocube.it/fhir
+    python3 import-eortc-v1.py eortc-qlq-c30.xlsx https://hapi.example.org/fhir
 
 Richiede:
     pip install openpyxl requests

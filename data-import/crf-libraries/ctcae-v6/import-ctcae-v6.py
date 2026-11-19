@@ -17,7 +17,7 @@ Esempi:
     python3 import-ctcae-v6.py "CTCAE v6.0 Final Clean-Tracked-Mapping_w_OS_Jan2026.xlsx"
 
     # Carica su HAPI remoto
-    python3 import-ctcae-v6.py ctcae.xlsx https://hapi.irccs.infocube.it/fhir
+    python3 import-ctcae-v6.py ctcae.xlsx https://hapi.example.org/fhir
 
     # Solo bundle JSON, niente push
     python3 import-ctcae-v6.py ctcae.xlsx --bundle-only

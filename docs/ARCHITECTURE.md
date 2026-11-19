@@ -194,7 +194,7 @@ Il sistema è pensato parzialmente "Pull on run", dipendendo principalmente dall
    docker-compose up -d
    ```
 2. Attesa per il boot del proxy HTTPD.
-3. Accesso locale su `http://localhost/` o il nome a dominio custom in file hosts (es. `backoffice.irccs.infocube.it`).
+3. Accesso locale su `http://localhost/` o il nome a dominio custom in file hosts (es. `backoffice.example.org`).
 
 ---
 
@@ -212,7 +212,7 @@ La flessibilità degli ambienti dipende dalle injection di volumi a runtime:
 Le pipeline continue coprono interamente l'end-to-end (CI/CD):
 1. **Push:** Al completamento dello sviluppo, `mvn install` convalida i test unitari.
 2. **Build Server:** Su trigger Jenkins o GitLab pipeline la piattaforma auto-compila in un layer JVM-Runner / Native l'artefatto Quarkus.
-3. **Immagini Docker:** Vengono costruite sul target Dockerfile e invocate come `image push` sul Registry `nexus.infocube.it`.
+3. **Immagini Docker:** Vengono costruite sul target Dockerfile e invocate come `image push` sul Registry `<IMAGE_REGISTRY>`.
 4. **Deploy Target:** Nei server di Stage/Produzione una banalizzazione del `docker-compose pull` accenderà le versioni *latest/tagged* riducendo il tempo di down allo swarm startup.
 
 ---

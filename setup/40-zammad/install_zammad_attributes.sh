@@ -15,7 +15,7 @@
 #   ZAMMAD_TOKEN=<token admin> ./setup/40-zammad/install_zammad_attributes.sh <ZAMMAD_URL>
 #
 # Esempio:
-#   ZAMMAD_TOKEN=xxxx ./setup/40-zammad/install_zammad_attributes.sh https://zammad.infocube.it
+#   ZAMMAD_TOKEN=xxxx ./setup/40-zammad/install_zammad_attributes.sh https://ticket.example.org
 #
 # Il token e' letto dall'ambiente (non da argomento) per non lasciarlo nella history/ps.
 # Il token deve essere di un utente con permesso admin.object (Admin -> Oggetti).
@@ -27,7 +27,7 @@ set -euo pipefail
 
 if [ $# -lt 1 ] || [ -z "${ZAMMAD_TOKEN:-}" ]; then
   echo "Uso: ZAMMAD_TOKEN=<token> $0 <ZAMMAD_URL>"
-  echo "Esempio: ZAMMAD_TOKEN=xxxx $0 https://zammad.infocube.it"
+  echo "Esempio: ZAMMAD_TOKEN=xxxx $0 https://ticket.example.org"
   exit 1
 fi
 

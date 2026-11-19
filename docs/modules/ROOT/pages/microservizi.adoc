@@ -3,7 +3,7 @@
 
 == Panoramica
 
-I microservizi sono applicazioni **Quarkus** pubblicate sul registro privato `nexus.infocube.it` e orchestrate tramite Docker Compose.
+I microservizi sono applicazioni **Quarkus** pubblicate sul registro privato `<IMAGE_REGISTRY>` e orchestrate tramite Docker Compose.
 Tutti i microservizi (eccetto Notification) condividono la stessa configurazione base in `microservice-config/application.properties`, che sovrascrive e integra le proprietà interne (`application.properties` embedded nell'immagine).
 
 [NOTE]
@@ -31,7 +31,7 @@ Tutti i microservizi condividono le seguenti configurazioni (`microservice-confi
 [cols="1,3"]
 |===
 |Container |`irccs-auth`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-auth:2.0.1-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-auth:2.0.1-SNAPSHOT`
 |Porta esposta |— (solo rete interna)
 |Config |`microservice-config/application.properties`
 |===
@@ -53,7 +53,7 @@ Gli endpoint di autenticazione sono esclusi dalla policy enforcement Keycloak (`
 [cols="1,3"]
 |===
 |Container |`irccs-clinical-reasoning`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-clinical-reasoning:2.0.0-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-clinical-reasoning:2.0.0-SNAPSHOT`
 |Porta esposta |— (solo rete interna)
 |Config |`microservice-config/application.properties`
 |===
@@ -65,7 +65,7 @@ Gestisce il **ragionamento clinico** tramite CQL (Clinical Quality Language) int
 [cols="1,3"]
 |===
 |Container |`irccs-notification`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-notification:2.0.1-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-notification:2.0.1-SNAPSHOT`
 |Porta esposta |`8987`
 |Config |`microservice-config-notification/application.properties`
 |===
@@ -85,7 +85,7 @@ Configurazione SMTP dedicata (variabili d'ambiente):
 [cols="1,3"]
 |===
 |Container |`irccs-practitioner`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-practitioner:2.0.1-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-practitioner:2.0.1-SNAPSHOT`
 |Porta esposta |— (solo rete interna)
 |Config |`microservice-config/application.properties`
 |===
@@ -97,7 +97,7 @@ Gestisce il **registro dei professionisti sanitari** (medici, infermieri, ricerc
 [cols="1,3"]
 |===
 |Container |`irccs-centro-ricerca`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-centro-ricerca:2.0.1-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-centro-ricerca:2.0.1-SNAPSHOT`
 |Porta esposta |— (solo rete interna)
 |Config |`microservice-config/application.properties`
 |===
@@ -109,7 +109,7 @@ Gestisce i **centri di ricerca** e le organizzazioni coinvolte negli studi clini
 [cols="1,3"]
 |===
 |Container |`irccs-studio-clinico`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-studio-clinico:2.1.0-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-studio-clinico:2.1.0-SNAPSHOT`
 |Porta esposta |— (solo rete interna)
 |Config |`microservice-config/application.properties`
 |===
@@ -121,7 +121,7 @@ Gestisce i **protocolli degli studi clinici**, incluse le fasi di arruolamento, 
 [cols="1,3"]
 |===
 |Container |`irccs-anagrafica-pazienti`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-anagrafica-pazienti:2.0.0-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-anagrafica-pazienti:2.0.0-SNAPSHOT`
 |Porta esposta |`8976`
 |Config |`microservice-config/application.properties`
 |===
@@ -133,7 +133,7 @@ Gestisce l'**anagrafica dei pazienti**, mappati come risorse FHIR `Patient`. Esp
 [cols="1,3"]
 |===
 |Container |`irccs-tac`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-tac:2.1.0-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-tac:2.1.0-SNAPSHOT`
 |Porta esposta |— (solo rete interna)
 |Config |`microservice-config-tac/application.properties`
 |Volume dati |`./dicom:/data`
@@ -146,7 +146,7 @@ Gestisce le **immagini diagnostiche DICOM** (TAC, risonanze, ecc.). I file DICOM
 [cols="1,3"]
 |===
 |Container |`irccs-zammad`
-|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-zammad:1.0.3-SNAPSHOT`
+|Immagine |`<IMAGE_REGISTRY>/org.quarkus/irccs-microservice-zammad:1.0.3-SNAPSHOT`
 |Porta esposta |— (solo rete interna)
 |Config |`microservice-config-zammad/application.properties`
 |===
@@ -185,7 +185,7 @@ Server **HAPI FHIR R4** che funge da repository centrale per tutte le risorse cl
 [cols="1,3"]
 |===
 |Container |`irccs-httpd-dashboard`
-|Immagine |`nexus.infocube.it/i3/irccs/irccs-httpd-dashboard/develop:2.5.9`
+|Immagine |`<IMAGE_REGISTRY>/i3/irccs/irccs-httpd-dashboard/develop:2.5.9`
 |Porta esposta |`80`
 |===
 

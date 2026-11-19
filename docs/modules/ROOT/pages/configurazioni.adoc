@@ -92,7 +92,7 @@ Il file **non deve mai essere versionato** su Git.
 |Chiave segreta per la firma dei token JWT (64 caratteri hex o base64)
 
 |`OIDC_TOKEN_ISSUER`
-|URL dell'issuer OIDC (es. `https://backoffice.irccs.infocube.it/realms/pascale`)
+|URL dell'issuer OIDC (es. `https://backoffice.example.org/realms/pascale`)
 |===
 
 === Zammad

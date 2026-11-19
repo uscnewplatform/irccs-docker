@@ -10,7 +10,7 @@ Prima di procedere, assicurarsi che siano installati sul sistema:
 * **OpenSSL** (`openssl`, `openssl-dev`)
 * **OpenSSH** (`openssh`)
 * Una chiave SSH valida per accedere al repository Git
-* Accesso al registro Docker privato Nexus: `nexus.infocube.it`
+* Accesso al registro Docker privato Nexus: `<IMAGE_REGISTRY>`
 
 [TIP]
 ====
@@ -18,7 +18,7 @@ Per effettuare il login al registro Nexus:
 
 [source,bash]
 ----
-docker login nexus.infocube.it
+docker login <IMAGE_REGISTRY>
 ----
 
 Le credenziali vanno richieste al team di sviluppo.
@@ -136,6 +136,8 @@ docker compose up -d
 
 Verificare che l'utente di servizio `service-account-irccs` nel realm `pascale` abbia il ruolo `/admin` (necessario per le operazioni di signup).
 
+NOTE: Per un *cliente nuovo* segui la xref:guida-nuovo-cliente.adoc[guida dedicata] e la procedura guidata `./setup/new-customer.sh`: questa pagina resta come riferimento sui singoli passi.
+
 === B. Step automatici — un solo comando
 
 Dopo l'avvio dello stack, tutto ciò che si può automatizzare è lanciato in ordine da un unico installer a fasi. Stampa cosa fa, chiede conferma prima di ogni fase (`--yes` per saltare) ed è riprendibile (`--from N`, `--only N`, `--skip N`). La guida con l'elenco completo degli script è in `setup/README.md`.
@@ -155,14 +157,14 @@ ADMIN_PASS=... ZAMMAD_TOKEN=... WEBHOOK_SECRET=... \
 |Fase |Cartella |Cosa fa
 
 |10 |`setup/10-keycloak/` |Ruoli e autorizzazioni che il realm-export non contiene (audit, DocumentReference, farmacovigilanza, blocco ticket CRF, Zammad, tipi FHIR instradati)
-|20 |`setup/20-fhir/` |SearchParameter custom, Patient Journey J-LI, registry dei tipi di consenso
+|20 |`setup/20-fhir/` |SearchParameter custom e registry dei tipi di consenso; con `--with-demo-jli` anche il Patient Journey J-LI di esempio (opzionale: è contenuto reale di uno studio, non va caricato su un cliente)
 |30 |`setup/30-terminologie/` |Librerie CRF (CTCAE v4/v5/v6, PRO-CTCAE, EORTC, EuroQol, USC PROFFIT) e farmaci AIFA (dati in `data-import/`)
 |40 |`setup/40-zammad/` |Solo con `--zammad-url`: attributi dei ticket, webhook e trigger delle email, spegnimento delle email native, controlli
 |50 |`setup/50-audit/` |Solo con `--with-audit`: partizione AUDIT, SearchParameter, trigger di immodificabilità, pgaudit
 |60 |`setup/60-monitoraggio/` |Solo con `--with-ops`: cron di archiviazione Loki e backup DB (richiede sudo)
 |===
 
-Ogni script è idempotente: rieseguire l'installer dopo un'interruzione non duplica nulla. I segreti (`ADMIN_PASS`, `ZAMMAD_TOKEN`, `WEBHOOK_SECRET`) si passano solo dall'ambiente, mai come argomento.
+Ogni script è idempotente (i SearchParameter e i tipi di consenso si scrivono con conditional update, il J-LI salta se già presente) e si ferma al primo errore HTTP: rieseguire l'installer dopo un'interruzione non duplica nulla. I segreti (`ADMIN_PASS`, `ZAMMAD_TOKEN`, `WEBHOOK_SECRET`) si passano solo dall'ambiente, mai come argomento.
 
 I tipi di consenso sono un *registry dinamico* persistito come `CodeSystem` FHIR (`urn:irccs:consent-type`) — necessario per far comparire i tipi nel designer studi e per garantire che il tipo `privacy` esista. Successivamente sono gestibili a runtime dalla dashboard (Back-office → Tipi di consenso, solo SuperAdmin).
 
@@ -186,8 +188,9 @@ ZAMMAD_TOKEN=<token admin Zammad> ./setup/40-zammad/install_zammad_attributes.sh
 |===
 |Oggetto |Attributi creati
 
-|Ticket |`crf`, `crfdisplay`, `careplan`, `careplandisplay`, `patient`, `patientdisplay`, `patientjourneydisplay`, `directlink`
-|Group |`organization`
+|Ticket |`crf`, `crfdisplay`, `careplan`, `careplandisplay`, `patient`, `patientdisplay`, `patientjourneydisplay`, `directlink`, `crfscope`, `qrid`, `crfclosure`, `studyid`, `targetgroups`, `openedby`, `opengroup`, `sponsororg`
+|Group |`organization`, `keycloak_ref`
+|User, Organization |`keycloak_ref`
 |===
 
 [IMPORTANT]
@@ -270,7 +273,7 @@ In ambiente di test può essere necessario aggiungere l'hostname di Keycloak in 
 
 [source]
 ----
-127.0.0.1 keycloak.irccs.infocube.it
+127.0.0.1 keycloak.example.org
 ----
 ====
 

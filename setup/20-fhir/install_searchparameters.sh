@@ -1,11 +1,40 @@
 #!/bin/bash
+# Installa su HAPI FHIR i SearchParameter custom richiesti dai microservizi. Il Practitioner del primo amministratore NON si crea
+# piu' qui: vedi create_first_practitioner.sh.
+# Uso: ./install_searchparameters.sh hostname:port        es. localhost:8080
+#
+# Idempotente: ogni SearchParameter si scrive con un conditional update (PUT ?url=... oppure ?code=...&base=...), quindi
+# rilanciare lo script aggiorna senza duplicare. Si ferma al primo errore HTTP (HAPI non raggiungibile, 4xx, 5xx).
+set -euo pipefail
 
-if [ -z "$1" ]; then
+if [ -z "${1:-}" ]; then
   echo "Usage: $0 hostname:port"
   exit 1
 fi
 
 HOSTNAME_PORT=$1
+FHIR="http://$HOSTNAME_PORT/fhir"
+COUNT=0
+
+# Scrive un SearchParameter con conditional update. La chiave e' l'url, se c'e', altrimenti code+base.
+put_sp() {
+  local body="$1" query code out
+  query="$(printf '%s' "$body" | python3 -I -c '
+import sys, json, urllib.parse
+d = json.load(sys.stdin)
+if d.get("url"):
+    print("url=" + urllib.parse.quote(d["url"], safe=""))
+else:
+    print("code=" + urllib.parse.quote(d["code"], safe="") + "&base=" + urllib.parse.quote(d["base"][0], safe=""))')"
+  out="$(mktemp)"
+  code="$(curl -sS -o "$out" -w '%{http_code}' -X PUT "$FHIR/SearchParameter?$query" -H "Content-Type: application/fhir+json" -d "$body")" || { rm -f "$out"; echo "ERRORE: HAPI non raggiungibile su $FHIR" >&2; exit 1; }
+  case "$code" in
+    200|201) COUNT=$((COUNT + 1)) ;;
+    412) echo "ATTENZIONE: piu' SearchParameter corrispondono a '$query' (duplicati di una vecchia installazione): non aggiornato" >&2 ;;
+    *) echo "ERRORE: PUT SearchParameter?$query -> HTTP $code" >&2; head -c 400 "$out" >&2; echo >&2; rm -f "$out"; exit 1 ;;
+  esac
+  rm -f "$out"
+}
 ITEMS=(
     "Account"
     "ActivityDefinition"
@@ -167,7 +196,15 @@ ITEMS=(
     "VisionPrescription"
 )
 
+# Tipi di risorsa che questo HAPI conosce (CapabilityStatement): l'elenco contiene anche nomi di altre versioni FHIR (es. R5) che
+# un server R4 rifiuta; si saltano con un avviso invece di far fallire l'installazione.
+KNOWN_TYPES="$(curl -sS --fail "$FHIR/metadata?_elements=rest" | python3 -I -c '
+import sys, json
+print(" ".join(r["type"] for rest in json.load(sys.stdin).get("rest", []) for r in rest.get("resource", [])))')"
+SKIPPED=""
+
 for item in "${ITEMS[@]}"; do
+  case " $KNOWN_TYPES " in *" $item "*) ;; *) SKIPPED="$SKIPPED $item"; continue ;; esac
   JSON_BODY=$(cat <<EOF
 {
   "resourceType": "SearchParameter",
@@ -187,10 +224,10 @@ for item in "${ITEMS[@]}"; do
 EOF
   )
 
-  curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-        -H "Content-Type: application/json" \
-        -d "$JSON_BODY"
+  put_sp "$JSON_BODY"
 done
+
+[ -z "$SKIPPED" ] || echo "Tipi non noti a questo server, saltati:$SKIPPED"
 
 # Enrollment SearchParameter (string — ricerca per ID stringa)
 JSON_BODY=$(cat <<EOF
@@ -211,9 +248,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # Enrollment-group SearchParameter (reference type — per _revinclude:iterate)
 JSON_BODY=$(cat <<EOF
@@ -232,9 +267,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # CarePlan.activity.outcomeReference SearchParameter
 JSON_BODY=$(cat <<EOF
@@ -252,9 +285,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # ActivityDefinition.documentation SearchParameter
 JSON_BODY=$(cat <<EOF
@@ -273,9 +304,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # PlanDefinition.documentation SearchParameter
 JSON_BODY=$(cat <<EOF
@@ -294,9 +323,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # PlanDefinition.action.definitionCanonical SearchParameter (per _revinclude da ActivityDefinition)
 JSON_BODY=$(cat <<EOF
@@ -314,9 +341,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # Group name SearchParameter
 JSON_BODY=$(cat <<EOF
@@ -336,9 +361,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # Group identifier-assigner SearchParameter
 JSON_BODY=$(cat <<EOF
@@ -354,9 +377,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # Group assigner SearchParameter
 JSON_BODY=$(cat <<EOF
@@ -372,9 +393,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 
 # Group questionnaire SearchParameter
@@ -392,34 +411,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
-
-# Create ADMIN first User inHAPI FHIR
-JSON_BODY=$(cat <<EOF
-{
-      "resourceType": "Practitioner",
-      "extension": [ ],
-      "active": true,
-      "name": [ {
-        "text": " Gennaro Aurilia",
-        "family": "Aurilia",
-        "given": [ "Gennaro" ]
-      } ],
-      "telecom": [ {
-        "system": "phone",
-        "value": ""
-      }, {
-        "system": "email",
-        "value": "gennaro.aurilia@gmail.com"
-      } ]
-}
-EOF
-)
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/Practitioner" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # ── Consent ─────────────────────────────────────────────────────────────────
 # La dashboard cerca i consensi con `Consent?patient=<id>&status=active`
@@ -444,9 +436,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # Consent.status (token)
 JSON_BODY=$(cat <<EOF
@@ -463,9 +453,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # ── AuditEvent ──────────────────────────────────────────────────────────────
 # La dashboard (useAuditTrail.ts) cerca gli AuditEvent di una risorsa con
@@ -488,9 +476,7 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
 
 # ── Practitioner ────────────────────────────────────────────────────────────
 # Stato del medico per il filtro della lista Practitioners (dashboard): active | pending |
@@ -512,6 +498,5 @@ JSON_BODY=$(cat <<EOF
 }
 EOF
 )
-curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
+put_sp "$JSON_BODY"
+echo "SearchParameter installati o aggiornati: $COUNT"

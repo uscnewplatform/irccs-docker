@@ -101,7 +101,7 @@ il **nome del branch** che ha fatto il build, non solo la versione:
 
 [source]
 ----
-nexus.infocube.it/i3/irccs/irccs-httpd-dashboard/<branch>:<versione>
+<IMAGE_REGISTRY>/i3/irccs/irccs-httpd-dashboard/<branch>:<versione>
 ----
 
 `<versione>` = `package.json` → `version` (o il tag git, se il build parte da un

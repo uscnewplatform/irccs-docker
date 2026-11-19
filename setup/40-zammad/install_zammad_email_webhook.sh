@@ -13,9 +13,11 @@
 #
 # Variabili:
 #   ZAMMAD_TOKEN     token di un utente con permesso admin (letto dall'ambiente, mai da argomento)
-#   WEBHOOK_SECRET   segreto condiviso: lo stesso di ZAMMAD_NOTIFICATIONS_WEBHOOK_SECRET del microservizio
-#   WEBHOOK_URL      indirizzo del microservizio visto da Zammad
-#                    (default http://irccs-zammad:8080/fhir/zammad/notifications/webhook)
+#   WEBHOOK_SECRET   segreto condiviso (lungo e casuale, es. `openssl rand -hex 24`): DEVE essere lo stesso valore di
+#                    ZAMMAD_NOTIFICATIONS_WEBHOOK_SECRET nel .env del microservizio Zammad (altrimenti il microservizio risponde 401
+#                    a ogni chiamata e nessuna email parte)
+#   WEBHOOK_URL      indirizzo del microservizio visto da Zammad (default: nome del servizio nella rete Docker "irccs",
+#                    http://irccs-zammad:8080/fhir/zammad/notifications/webhook; cambia solo se il microservizio ha un altro nome)
 #
 # Senza --apply elenca soltanto. Idempotente: gli oggetti con lo stesso nome non si ricreano. Il container "scheduler" di
 # Zammad (che esegue i webhook) deve essere sulla rete "irccs": vedi zammad-ticketing/docker-compose.yaml.
@@ -30,7 +32,8 @@ API="${API%/api/v1}/api/v1"
 APPLY="no"
 [ "${2:-}" = "--apply" ] && APPLY="yes"
 if [ "$APPLY" = "yes" ] && [ -z "${WEBHOOK_SECRET:-}" ]; then
-  echo "ERRORE: con --apply serve WEBHOOK_SECRET" >&2
+  echo "ERRORE: con --apply serve WEBHOOK_SECRET (da ambiente). Generane uno, es. WEBHOOK_SECRET=\$(openssl rand -hex 24)," >&2
+  echo "        e mettilo anche in ZAMMAD_NOTIFICATIONS_WEBHOOK_SECRET nel .env del microservizio Zammad (stesso valore)." >&2
   exit 1
 fi
 WEBHOOK_URL="${WEBHOOK_URL:-http://irccs-zammad:8080/fhir/zammad/notifications/webhook}"
@@ -50,7 +53,20 @@ for x in json.load(sys.stdin):
         print(x["id"]); break' "$2"
 }
 send() { # $1 = metodo, $2 = percorso, $3 = corpo (stdin)
-  curl -sf -X "$1" -H "$AUTH" -H "Content-Type: application/json" -d @- "$API/$2" || { echo "ERRORE: $1 $2 non riuscita" >&2; exit 3; }
+  local out code body
+  out="$(mktemp)"
+  code="$(curl -s -o "$out" -w '%{http_code}' -X "$1" -H "$AUTH" -H "Content-Type: application/json" -d @- "$API/$2")" || code="000"
+  if [ "${code:0:1}" != "2" ]; then
+    echo "ERRORE: $1 $2 non riuscita (HTTP $code)" >&2
+    body="$(head -c 600 "$out" 2>/dev/null || true)"
+    if printf '%s' "$body" | grep -q "safe IP address"; then
+      echo "        Zammad 7 verifica che il nome host dell'endpoint si risolva DAL CONTAINER RAILS. Rimedio: collega il container rails alla rete" >&2
+      echo "        del microservizio (docker network connect irccs <container-rails>, o aggiungi la rete irccs al servizio rails nel compose di" >&2
+      echo "        zammad-ticketing) oppure usa in WEBHOOK_URL un nome/IP che il container rails risolva." >&2
+    fi
+    rm -f "$out"; exit 3
+  fi
+  cat "$out"; rm -f "$out"
 }
 
 WH_ID="$(get webhooks | find_id x "$WH_NAME")"
@@ -119,3 +135,7 @@ print(json.dumps({"name": os.environ["TN_NAME"], "activator": "action", "executi
 else
   echo "trigger news già presente (id $TN_ID): non modificato"
 fi
+
+echo
+echo "Ricorda: WEBHOOK_SECRET deve coincidere con ZAMMAD_NOTIFICATIONS_WEBHOOK_SECRET del microservizio Zammad (poi riavvia il microservizio),"
+echo "e ZAMMAD_NOTIFICATIONS_ENABLED=true con ZAMMAD_NOTIFICATIONS_START_FROM (istante ISO-8601 dopo il quale le Query/news ricevono email)."

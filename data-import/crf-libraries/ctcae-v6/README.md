@@ -54,7 +54,7 @@ python3 import-ctcae-v6.py "CTCAE_v6.0_Final_Jan2026.xlsx"
 ### Carica su HAPI remoto
 
 ```bash
-python3 import-ctcae-v6.py ctcae.xlsx https://hapi.irccs.infocube.it/fhir
+python3 import-ctcae-v6.py ctcae.xlsx https://hapi.example.org/fhir
 ```
 
 ### Solo genera bundle JSON, niente push

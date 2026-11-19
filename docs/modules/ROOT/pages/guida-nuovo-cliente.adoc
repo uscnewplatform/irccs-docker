@@ -1,0 +1,144 @@
+= Guida: installare la piattaforma per un nuovo cliente
+:toc:
+:toclevels: 2
+
+Questa guida porta da un server vuoto a una piattaforma funzionante per un cliente nuovo. Il repository *non contiene nessun valore di un cliente*: domini, registry delle immagini, nome dell'istituto, mittente delle email, utenti e segreti li fornisce chi installa. Si può procedere con la *procedura guidata* (consigliata) o *a mano* seguendo gli stessi passi.
+
+NOTE: Questa guida riguarda le *installazioni nuove*. Gli ambienti già in esercizio hanno i loro file e il loro `.env` e non vanno modificati con questa procedura.
+
+== 1. Prerequisiti
+
+* Un host Linux con Docker Engine e il plugin `docker compose` v2 (l'utente deve poter usare Docker), `python3` e `curl`; almeno 20 GB liberi e 8 GB di RAM (31 container).
+* Accesso al *registry* delle immagini del progetto e le sue credenziali (`docker login <registry>`).
+* I nomi DNS del cliente puntati all'host e i certificati TLS (il TLS si può terminare a monte, su un proxy).
+* Una *casella di posta uscente* (relay SMTP) e, per le email di Zammad, una *casella IMAP dedicata al mittente* (vedi <<notifiche>>).
+* Il repository `irccs-docker` clonato sul ramo di rilascio indicato per il cliente.
+
+== 2. Dati da preparare (checklist)
+
+[cols="2,3"]
+|===
+|Dato |Esempio / note
+
+|Host della piattaforma |`piattaforma.example.org`
+|Host di Zammad (ticket) |`ticket.example.org`
+|Registry delle immagini |`registry.example.org`
+|URL pubblico di Keycloak |`https://piattaforma.example.org/backoffice` (per prove locali `http://localhost:9445`)
+|Versione (tag) dei microservizi |il tag del rilascio da installare
+|Email dell'help desk |`helpdesk@example.org`
+|Primo amministratore |email, nome, cognome (la password temporanea la genera la procedura)
+|Mittente delle email |indirizzo e nome visualizzato (`noreply@example.org`, «Nome del cliente»)
+|Relay SMTP |host, porta, sicurezza (`starttls`, `ssl`, `none`), utente, password
+|Casella IMAP del mittente |host, porta, sicurezza, utente, password (facoltativa se si crea il canale a mano)
+|Branding delle email |nome dell'istituto, tagline, testo alternativo del logo, logo PNG (facoltativo)
+|Tempi delle notifiche |intervallo del sollecito (`3d`), cron del report, indirizzi da escludere, fuso orario di Zammad
+|===
+
+== 3. Procedura guidata (consigliata)
+
+Dalla radice di `irccs-docker`:
+
+[source,bash]
+----
+./setup/new-customer.sh                          # interattivo
+./setup/new-customer.sh --dry-run                # mostra cosa farebbe, senza scrivere né avviare nulla
+./setup/new-customer.sh --from-file customer.env # non interattivo: valori da un file (chiavi come in .env_example)
+./setup/new-customer.sh --resume                 # riparte dalla prima fase non completata
+----
+
+La procedura è divisa in 8 fasi con punti di ripresa (stato in `.setup-state`, non versionato):
+
+. *Prerequisiti*: Docker, compose, python3, spazio disco, porte occupate.
+. *Raccolta dati*: le domande della checklist. I segreti si digitano senza eco. Le lingue delle email oggi sono sempre italiano e inglese insieme.
+. *Scrittura del `.env`*: parte da `.env_example`, scrive le risposte, deriva gli indirizzi (Zammad, issuer di Keycloak, ecc.) e *genera* i segreti (password dei database, JWT, HMAC, secret del webhook). Permessi `600`; un `.env` esistente viene salvato in `.env.bak-<data>` solo dopo conferma. `ZAMMAD_NOTIFICATIONS_START_FROM` è impostato all'istante dell'installazione, così le email partono solo per i ticket nuovi.
+. *File di configurazione*: `./setup/render-config.sh` genera `httpd-config/config-prod.js` e, se impostati, i vhost di manutenzione e le route nginx dai modelli `*.tmpl`. Questi file non sono versionati.
+. *Avvio dello stack*: `docker compose pull` e `up -d` (e lo stack `zammad-ticketing/` se richiesto).
+. *Attesa dei servizi*: Keycloak e HAPI. Poi un *passo manuale su Zammad*: completare la procedura iniziale e creare un token API (vedi <<zammad>>); la procedura lo chiede e lo scrive nel `.env`.
+. *Installazione*: `./setup/install.sh` (fasi 10-60: ruoli e autorizzazioni di Keycloak, SMTP del realm, primo amministratore, SearchParameter, tipi di consenso, primo Practitioner, terminologie, configurazione di Zammad, audit e backup se richiesti).
+. *Verifica e riepilogo*: controlla SearchParameter, tipi di consenso, presenza del primo amministratore e Zammad (`verify_zammad.sh`), poi mostra *una sola volta* la password temporanea e i passi manuali rimasti.
+
+== 4. Procedura manuale equivalente
+
+. Copiare `.env_example` in `.env` (`chmod 600`) e sostituire *ogni* `CHANGE_ME_*` (sezione CLIENTE in alto; versioni dei servizi; password; segreti). Il compose si ferma con un errore chiaro se manca `IMAGE_REGISTRY`, `IRCCS_SERVER_NAME`, `ZAMMAD_SERVER_NAME` o `ZAMMAD_FQDN`.
+. `./setup/render-config.sh` (errore con l'elenco delle variabili mancanti; `--list` mostra i modelli).
+. `docker login <registry>`, poi `docker compose up -d` e `docker compose -f zammad-ticketing/docker-compose.yaml up -d`.
+. Attendere Keycloak (`http://localhost:9445/realms/pascale`) e HAPI (`http://localhost:8080/fhir/metadata`).
+. Creare il token di Zammad e scriverlo in `ZAMMAD_TOKEN_SERVICE`; riavviare `irccs-microservice-zammad`.
+. Lanciare l'installazione con le variabili in ambiente: `ADMIN_TEMP_PASSWORD=<password temporanea> ./setup/install.sh --zammad-url <URL Zammad>` (opzioni `--with-audit`, `--with-ops`, `--with-demo-jli`; `--dry-run` per provare).
+. Eseguire i passi manuali (sezione <<manuali>>).
+
+[[notifiche]]
+== 5. Notifiche email di Zammad
+
+Le email delle Query ad alta priorità, il report settimanale e le news di studio le *spedisce Zammad* con il suo canale di uscita; il microservizio decide destinatari e tempi. Per questo servono tre pezzi, che `setup/40-zammad/configure_zammad_mail.sh` configura dai valori del `.env`:
+
+* *Relay SMTP* (`SMTP_*`): le email di prova e di invio passano da qui.
+* *Indirizzo mittente* (`MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`): assegnato a tutti i gruppi. Senza indirizzo sul gruppo Zammad rifiuta l'invio (HTTP 422).
+* *Casella IMAP del mittente* (`IMAP_*`): Zammad 7.2.2 crea il canale email del mittente solo dopo una *prova IMAP reale* (invia una email di prova e la rilegge entro circa 45 secondi). Serve quindi una casella dedicata, per esempio quella di `noreply@`. Se non è disponibile, lasciare `IMAP_HOST` vuoto: lo script stampa il passo manuale (_Admin → Canali → Email → Nuovo account_ in Zammad) e va poi rilanciato per assegnare l'indirizzo ai gruppi.
+
+Altri parametri (nel `.env`, sezione notifiche):
+
+[cols="2,3"]
+|===
+|Variabile |Significato
+
+|`ZAMMAD_NOTIFICATIONS_ENABLED` |`true` per attivare le email
+|`ZAMMAD_NOTIFICATIONS_START_FROM` |istante di attivazione (ISO-8601 UTC): i ticket creati prima non ricevono la mail di apertura
+|`ZAMMAD_NOTIFICATIONS_REMINDER_INTERVAL` |fermo prima del sollecito (`3d`)
+|`ZAMMAD_NOTIFICATIONS_REPORT_CRON` |cron del report (`0 0 8 ? * MON`: lunedì 08:00); il fuso del report oggi è fisso `Europe/Rome`
+|`ZAMMAD_NOTIFICATIONS_EXCLUDE_EMAILS` |indirizzi che non ricevono mai email
+|`ZAMMAD_NOTIFICATIONS_WEBHOOK_SECRET` |segreto condiviso con il webhook di Zammad (generato)
+|`ZAMMAD_NOTIFICATIONS_BRAND_NAME`, `_BRAND_TAGLINE`, `_BRAND_LOGO_ALT` |nome dell'istituto nel piede, tagline e testo alternativo del logo
+|`ZAMMAD_NOTIFICATIONS_LOGO_PATH` |percorso di un logo PNG (max 2 MB) dentro il container; vuoto = logo incorporato
+|`ZAMMAD_TIMEZONE` |fuso orario predefinito di Zammad (es. `Europe/Rome`)
+|===
+
+*Logo personalizzato*: copiare il PNG in `branding/logo.png`, scommentare il volume `./branding/logo.png:/deployments/branding/logo.png:ro` del servizio `irccs-microservice-zammad` nel compose e impostare `ZAMMAD_NOTIFICATIONS_LOGO_PATH=/deployments/branding/logo.png`.
+
+*Lingue*: le email sono sempre in italiano e inglese insieme; la scelta della lingua per persona è un'evoluzione futura.
+
+[[zammad]]
+== 6. Zammad: cosa è automatico e cosa no
+
+Automatico (fase 40 di `setup/install.sh`): attributi dei ticket (`install_zammad_attributes.sh`), canale email e mittente (`configure_zammad_mail.sh`), webhook e trigger delle email (`install_zammad_email_webhook.sh`), spegnimento dei trigger e job nativi che manderebbero email doppie (`disable_zammad_native_emails.sh`), stato «annuncio», trigger di presa in carico e impostazioni (`apply_zammad_config.sh`), verifica (`verify_zammad.sh`).
+
+Manuale: la *procedura iniziale di Zammad* (utente amministratore, organizzazione) e la creazione del *token API* (_Profilo → Token di accesso_, permessi `admin.*` e `ticket.agent`); i gruppi dei centri li crea il microservizio col primo sync, quindi dopo averli ottenuti si rilancia `./setup/install.sh --only 40 --zammad-url <URL>` per assegnare il mittente ai gruppi nuovi. Dopo la creazione dello stato «annuncio» e del gruppo `annunci_tutti`, se i loro id non coincidono con i valori predefiniti del dashboard si impostano `VITE_APP_ZAMMAD_TICKET_ANNUNCE_STATE_ID` e `VITE_APP_ZAMMAD_FALLBACK_GROUP_ID` nel `.env` e si rilancia `./setup/render-config.sh`.
+
+[[manuali]]
+== 7. Passi manuali dopo l'installazione
+
+* *Primo accesso*: utente = email del primo amministratore, password temporanea mostrata dalla procedura; il cambio è obbligatorio. Conservare la password temporanea solo il tempo necessario.
+* *Client secret*: copiare `KEYCLOAK_CLIENT_SECRET` del `.env` nel client `irccs` di Keycloak (_Clients → irccs → Credentials_), altrimenti i microservizi non si autenticano.
+* *Keycloak*: lingua e tema, eventuale SSL (`installazione.adoc`).
+* *DNS e TLS*: record e certificati dei domini del cliente; se serve il fallback di manutenzione, generarlo con `render-config.sh` impostando `PLATFORM_HOST`, `TLS_CERT_FULLCHAIN`, `TLS_CERT_KEY`.
+* *Ruoli ai gruppi*: assegnare ai gruppi (Dashboard → Gruppi utenti) i ruoli `internal:confirm:crf`, `internal:close:ticket`, ecc.; creare organizzazioni e centri.
+* *Moduli opzionali*: PWA, monitoraggio Grafana, chiavi VAPID: compilare le variabili `CHANGE_ME_*` rimaste nel `.env` se si usano.
+* *LOINC* (facoltativo): richiede un account su loinc.org (`installazione.adoc`).
+
+== 8. Verifica
+
+* `docker compose ps`: tutti i servizi in salute.
+* `./setup/40-zammad/verify_zammad.sh <URL Zammad>` (con `ZAMMAD_TOKEN` nell'ambiente): attributi, ricerca, webhook, configurazione del microservizio.
+* Accedere alla piattaforma con il primo amministratore e creare un centro di prova.
+* Provare *una* email: con la configurazione completata, pubblicare una news di studio e controllare che arrivi a un utente di un altro centro (chi pubblica non la riceve).
+
+== 9. Risoluzione dei problemi
+
+[cols="2,3"]
+|===
+|Sintomo |Cosa controllare
+
+|`required variable IMAGE_REGISTRY is missing` (o simili) |manca una variabile obbligatoria nel `.env`: vedi `.env_example`, sezione CLIENTE
+|`render-config.sh`: variabili mancanti |impostare quelle elencate (almeno `VITE_APP_ZAMMAD_HOST`)
+|Il pull delle immagini fallisce |`docker login <registry>` e permessi dell'utente
+|Le email non partono, errore 422 nei log |manca l'indirizzo mittente sul gruppo o il canale email di Zammad: rilanciare la fase 40 e vedere <<notifiche>>
+|Le email partono ma non arrivano |`success` significa solo che l'SMTP ha accettato il messaggio: controllare relay, SPF/DKIM e posta indesiderata
+|`401` dai microservizi |client secret non allineato (<<manuali>>)
+|Una fase di `install.sh` si è fermata |ogni script è idempotente: correggere la causa e rilanciare (`--from N` o `new-customer.sh --resume`)
+|===
+
+== 10. Cosa non è parametrizzato
+
+* Gli identificatori FHIR `irccs.pascale.it` (URL di SearchParameter ed estensioni) e il nome del realm Keycloak `pascale`: stanno nel codice dei microservizi e nei dati; non si cambiano per un cliente.
+* Il fuso orario del report settimanale: oggi fisso `Europe/Rome` nel microservizio Zammad.
+* La lingua delle email: italiano e inglese insieme.

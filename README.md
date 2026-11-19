@@ -13,7 +13,7 @@ Installare openssl openssl-dev openssh
 I seguenti passi sono necessari solo per installazioni su Proxmox
 Su un Container Proxmox Alpine v3.22
 Va configurato il repository nexus di infocube in docker: 
- - docker login nexus.infocube.it (chiedere le credenziali)
+ - docker login <IMAGE_REGISTRY> (chiedere le credenziali)
 
 
    1 apk update && apk upgrade
@@ -41,13 +41,13 @@ Va configurato il repository nexus di infocube in docker:
 ## Per avviare il progetto:
 
 ```
-git clone git@github.com:infocube-it/irccs-docker.git
+git clone <url del repository irccs-docker>
 cd irccs-docker
-cp .env_example .env (con permessi il lettura e scrittura! 777) 
-(il file .env va richiesto al team di sviluppo e NON VA COMMITTATO)
-
-docker-compose up -d
+./setup/new-customer.sh        # procedura guidata per un cliente nuovo (scrive il .env con permessi 600, NON va committato)
 ```
+
+Per un'installazione nuova segui la guida `docs/modules/ROOT/pages/guida-nuovo-cliente.adoc`. A mano: `cp .env_example .env`,
+`chmod 600 .env`, sostituire ogni `CHANGE_ME_*`, `./setup/render-config.sh`, `docker compose up -d`.
 
 ## CONFIGURAZIONI FHIR/KEYCLOAK
 
@@ -62,12 +62,12 @@ Da eseguire **una volta** dopo `docker-compose up -d`, con lo stack sano
 | 1 | SMTP Keycloak | Manuale (UI) |
 | 2 | Rigenera CLIENT_SECRET Keycloak | Manuale (UI) |
 | 3 | Lingua IT + theme | Manuale (UI) |
-| 4-9 | SearchParameters, J-LI, tipi di consenso, librerie CRF, farmaci AIFA | Automatico — un comando |
+| 4-9 | SearchParameters, tipi di consenso, librerie CRF, farmaci AIFA (J-LI di esempio solo con `--with-demo-jli`) | Automatico — un comando |
 
 > Gli step manuali (1-3) vanno fatti a mano da UI Keycloak, vedi sotto.
 > Gli step automatici (4-9) sono un unico comando:
 > ```bash
-> ADMIN_PASS=<password admin Keycloak> ./setup/install.sh --hapi-url http://localhost:8080/fhir --kc-url http://localhost:9445
+> ./setup/install.sh --hapi-url http://localhost:8080/fhir --kc-url http://localhost:9445   # valori e segreti dal .env
 > ```
 > Guida completa passo-passo, con dettaglio di cosa fa ciascuno step e cosa resta manuale (LOINC): `docs/modules/ROOT/pages/installazione.adoc`.
 > Tutti gli step sono **idempotenti** (PUT/POST conditional): ri-lanciabili senza duplicati.
@@ -79,7 +79,7 @@ Accedere alla dashboard di Keycloak ed effettuare i seguenti passaggi:
 - Autenticarsi con utenza di ADMIN (fornita nel file .env):
 
 
-**Assicurarsi di cambiare password di quest'ultimo** ed assegnargli il ruolo di admin cliccando su users->gennaro.aurilia@gmail.com ->Role mapping->assign role = ADMIN
+Il *primo amministratore della piattaforma* lo crea la procedura di installazione (`setup/10-keycloak/create-first-admin.py`, gruppo `/admin` e ruolo admin) con la password temporanea mostrata dal wizard; deve cambiarla al primo accesso. L'utenza di ADMIN di Keycloak (master) e' quella del `.env`: conservarne la password in un posto sicuro.
 
 - Selezionare il realm: _pascale_.
 
@@ -106,7 +106,7 @@ Accedi al realm pascale e poi clicca su REALM CONFIG
 Cliccare sulla tab Languages e aggiungere italiano
 Clicca su Themes e poi su Custom Theme e selezionare il provider customizzato pascale-theme per il tema
 
-## Installazione dati FHIR (SearchParameters, J-LI, consensi, librerie CRF, farmaci AIFA)
+## Installazione dati FHIR (SearchParameters, consensi, librerie CRF, farmaci AIFA; J-LI opzionale)
 
 Un solo comando esegue tutte le fasi automatiche (Keycloak, FHIR, terminologie, Zammad, audit, monitoraggio: idempotenti, rilanciabili senza duplicati). Indice completo degli script in `setup/README.md`:
 
@@ -131,7 +131,7 @@ rimuovere lo start-dev dal docker-compose
 
 Momentaneamente inserito in /etc/hosts:
 
-127.0.0.1 keycloak.irccs.infocube.it
+127.0.0.1 keycloak.example.org
 
 per testare keycloak.
 

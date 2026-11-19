@@ -15,7 +15,9 @@
 #
 # Uso conditional update (PUT ?url=...): idempotente, non duplica.
 
-if [ -z "$1" ]; then
+set -euo pipefail
+
+if [ -z "${1:-}" ]; then
   echo "Usage: $0 hostname:port"
   exit 1
 fi
@@ -152,7 +154,12 @@ JSON_BODY=$(cat <<EOF
 EOF
 )
 
-curl -s -X PUT "http://$HOSTNAME_PORT/fhir/CodeSystem?url=urn:irccs:consent-type" \
-      -H "Content-Type: application/json" \
-      -d "$JSON_BODY"
-echo
+OUT="$(mktemp)"
+CODE="$(curl -sS -o "$OUT" -w '%{http_code}' -X PUT "http://$HOSTNAME_PORT/fhir/CodeSystem?url=urn:irccs:consent-type" \
+      -H "Content-Type: application/fhir+json" \
+      -d "$JSON_BODY")" || { rm -f "$OUT"; echo "ERRORE: HAPI non raggiungibile su $HOSTNAME_PORT" >&2; exit 1; }
+case "$CODE" in
+  200|201) echo "Tipi di consenso installati o aggiornati (HTTP $CODE)" ;;
+  *) echo "ERRORE: PUT CodeSystem urn:irccs:consent-type -> HTTP $CODE" >&2; head -c 400 "$OUT" >&2; echo >&2; rm -f "$OUT"; exit 1 ;;
+esac
+rm -f "$OUT"

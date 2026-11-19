@@ -541,7 +541,7 @@ Con tag sulla Query, scritti *dopo* l'invio: `mail-apertura`, `mail-chiusura` e 
 
 | `app.mail.platform-url`
 | _(vuoto)_
-| Indirizzo della piattaforma (es. `https://pj.istitutotumori.na.it`): collegamento del logo e del piede, e base dei collegamenti «Apri la Query». Il collegamento di ogni Query è il suo `directlink` (la pagina della CRF nella piattaforma, salvato dalla dashboard alla creazione) se è dello stesso sito; altrimenti la pagina «Le mie Query» (`/my-tickets`). Mai un indirizzo di Zammad né di altri siti. Senza questa proprietà email senza collegamenti. È la stessa proprietà delle altre email della piattaforma, già presente nel `.env`; senza, logo e piede non hanno collegamento.
+| Indirizzo della piattaforma (es. `https://piattaforma.example.org`): collegamento del logo e del piede, e base dei collegamenti «Apri la Query». Il collegamento di ogni Query è il suo `directlink` (la pagina della CRF nella piattaforma, salvato dalla dashboard alla creazione) se è dello stesso sito; altrimenti la pagina «Le mie Query» (`/my-tickets`). Mai un indirizzo di Zammad né di altri siti. Senza questa proprietà email senza collegamenti. È la stessa proprietà delle altre email della piattaforma, già presente nel `.env`; senza, logo e piede non hanno collegamento.
 
 | `ZAMMAD_NOTIFICATIONS_TIMEOUT`
 | `10s`
@@ -552,7 +552,7 @@ Con tag sulla Query, scritti *dopo* l'invio: `mail-apertura`, `mail-chiusura` e 
 | Le Query chiuse da più tempo non ricevono l'email di chiusura.
 |===
 
-Mittente e relay SMTP sono quelli del canale email di Zammad (indirizzo del gruppo, es. `noreply-pj@istitutotumori.na.it`): *ogni gruppo deve avere un indirizzo email assegnato in Zammad*, altrimenti l'invio fallisce (e si riprova al giro dopo). Il token di servizio deve poter scrivere sui gruppi (`change`/`full`).
+Mittente e relay SMTP sono quelli del canale email di Zammad (indirizzo del gruppo, es. `noreply@example.org`): *ogni gruppo deve avere un indirizzo email assegnato in Zammad*, altrimenti l'invio fallisce (e si riprova al giro dopo). Il token di servizio deve poter scrivere sui gruppi (`change`/`full`).
 
 Il nome del mittente (il «Da:») lo decide l'impostazione *Formato del mittente* di Zammad (`ticket_define_email_from`, in *Admin → Canali → Email → Impostazioni*, `Email::Base`). Con il valore di default, `AgentNameSystemAddressName`, Zammad scrive «_nome del proprietario del token_ via _nome dell'indirizzo_» e ai destinatari comparirebbe il nome di chi ha creato il token (un `from` scritto nel messaggio viene ignorato). Va impostata su **`SystemAddressName`** («Nome visualizzato dell'indirizzo di sistema»): il mittente diventa solo il nome dell'indirizzo del gruppo, per esempio «INSPIRE - Ticket». L'impostazione vale per tutte le email in uscita da Zammad. Non c'entra con *Mittente Notifiche* (`notification_sender`), che riguarda le notifiche automatiche.
 

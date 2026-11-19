@@ -1,6 +1,7 @@
 * xref:index.adoc[Panoramica]
 * xref:architettura.adoc[Architettura del Sistema]
 * xref:deployment.adoc[Deployment Docker Compose]
+* xref:guida-nuovo-cliente.adoc[Guida: nuovo cliente]
 * xref:installazione.adoc[Installazione e Setup]
 * xref:configurazioni.adoc[Configurazioni]
 * xref:microservizi.adoc[Microservizi]
