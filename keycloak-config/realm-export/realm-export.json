@@ -6113,7 +6113,8 @@
             "displayName": "Evaluate Library",
             "attributes": {},
             "uris": [
-              "/fhir/Library/{id}/$evaluate"
+              "/fhir/Library/{id}/$evaluate",
+              "/fhir/Library/{id}/$stratification"
             ],
             "scopes": [
               {
