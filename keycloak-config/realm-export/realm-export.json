@@ -584,7 +584,8 @@
             "internal:ui:libraries",
             "internal:ui:patients",
             "internal:ui:authorization",
-            "internal:ui:studydesigner"
+            "internal:ui:studydesigner",
+            "internal:ui:analisidati"
           ]
         },
         "clientRole": false,
@@ -685,6 +686,24 @@
         "id": "36c752c2-dded-47b0-a242-efd47baca96a",
         "name": "internal:ui:studydesigner",
         "description": "",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
+        "attributes": {}
+      },
+      {
+        "id": "952f6e8d-a0f4-4d33-8510-5ac1fae04c13",
+        "name": "internal:ui:analisidati",
+        "description": "Voce di menu Analisi Dati: consultazione ed esecuzione dei report",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
+        "attributes": {}
+      },
+      {
+        "id": "1ef56313-9852-4599-9380-d2070333f981",
+        "name": "internal:author:report",
+        "description": "Puo' creare, modificare, condividere ed eliminare i report condivisi di Analisi Dati",
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
