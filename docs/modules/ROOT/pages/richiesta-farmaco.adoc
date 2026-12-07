@@ -1,0 +1,192 @@
+= Richiesta farmaco sperimentale
+:description: Funzione "Gestione farmaco": ruoli, configurazione, flusso degli stati, avvisi email e impostazioni di infrastruttura.
+:toc: macro
+
+toc::[]
+
+La sezione *Richiesta farmaco* permette a un centro partecipante di chiedere il farmaco sperimentale al centro
+coordinatore (sponsor dello studio), e al coordinatore di ordinarlo, spedirlo e seguirne la consegna. Un centro deve
+aver ricevuto il farmaco prima di arruolare, quindi la richiesta è possibile anche per centri non ancora abilitati ad
+arruolare: l'accesso passa da una capability di gruppo e non da una voce di menu, e non richiede alcun permesso sui
+pazienti.
+
+== Accesso: la capability di gruppo
+
+Esiste una sola capability, `internal:manage:drug-supply` («Gestione farmaco sperimentale»). Chi appartiene a un gruppo
+che la possiede vede il pulsante *Richiesta farmaco* nella card dello studio e accede alla sezione.
+
+Si assegna da *Gruppi utenti*, nella casella *Può gestire le richieste di farmaco sperimentale*. Il ruolo Keycloak si
+crea da solo la prima volta che la casella viene spuntata. Spuntandola si concede anche la lettura delle Medication
+(`medication:read`), necessaria per scegliere il farmaco dal catalogo; la lettura si può togliere a mano dalla tabella
+dei permessi del gruppo.
+
+NOTE: la capability non decide il ruolo sulla singola richiesta. Lo decide lo studio, come descritto sotto.
+
+=== Ruolo su una richiesta
+
+Il ruolo non è nella capability ma nello studio e nel centro dell'utente, e lo ricalcola il server a ogni chiamata:
+
+[cols="1,3"]
+|===
+| Ruolo | Quando
+
+| Coordinatore
+| Il centro del gruppo attivo è lo *sponsor dello studio* (`ResearchStudy.sponsor`). Vede tutte le richieste dello
+  studio, le ordina, le spedisce, le annulla e le riapre.
+
+| Centro richiedente
+| Il centro del gruppo attivo è quello che ha fatto la richiesta. Vede solo le proprie richieste, le crea, conferma la
+  ricezione, le annulla finché non sono ordinate e le riapre.
+|===
+
+Un utente che è sia sponsor sia centro ha entrambi i ruoli, ma solo sulle richieste del proprio centro può confermare
+la ricezione: spetta soltanto al centro richiedente.
+
+Un centro vede una richiesta solo se il suo gruppo condivide i `group_ids` con cui è stata creata; lo sponsor la vede
+sempre, indipendentemente dai gruppi.
+
+=== Centro non ancora abilitato ad arruolare
+
+Basta associare allo studio un gruppo del centro che abbia la sola capability di gestione farmaco (più la lettura
+Medication che la casella spunta da sola) e nessun permesso sui pazienti. Quando il centro viene abilitato, le sue
+richieste restano.
+
+== Configurare i farmaci richiedibili
+
+I farmaci vengono dal *catalogo condiviso delle Medication*, uguale per tutti gli studi.
+
+* Il back office *Farmaci* (menu *Farmaci*, permesso `internal:ui:farmaci`) mostra un ingrediente per riga. La casella
+  *Da richiedere* attiva o disattiva (`ingredient.isActive`) la richiesta di quel farmaco, per tutti gli studi.
+  I permessi `medication:create` e `medication:update` servono per aggiungere o modificare un farmaco del catalogo.
+* Nel designer dello studio, la terapia ha un titolo libero e una *selezione multipla di farmaci del catalogo*
+  (almeno uno è obbligatorio). Un farmaco richiedibile compare nella richiesta se è collegato a una terapia dello studio.
+
+== Flusso della richiesta
+
+[source]
+----
+Richiesta --> Ordinata --> Spedita --> Consegnata
+    |            |            |
+    +------------+------------+--> Annullata --> (riapertura) --> Richiesta
+----
+
+[cols="2,2,3"]
+|===
+| Passaggio | Chi | Dati
+
+| Nuova richiesta
+| Centro
+| Farmaci e numero di confezioni, giacenza al centro, pazienti in trattamento, data di consegna desiderata, richiedente,
+  direttore della farmacia e responsabile della ricezione (scelti tra i Practitioner attivi del centro), dati della
+  farmacia. Prima dell'invio compare un riepilogo da confermare.
+
+| Ordina
+| Coordinatore
+| Distributore e data dell'ordine
+
+| Spedisci
+| Coordinatore
+| Data di spedizione e confezioni spedite per ogni farmaco
+
+| Conferma ricezione
+| Centro richiedente
+| Data, nome di chi riceve, lotti con scadenza e quantità, note
+
+| Annulla
+| Centro (finché non è ordinata) o coordinatore (prima della consegna)
+| Motivo obbligatorio
+
+| Riapri
+| Centro o coordinatore, su una richiesta annullata
+| Nessuno; la richiesta torna in stato *Richiesta* e riparte dall'ordine. Ordine e spedizione registrati prima
+  dell'annullamento non valgono più.
+|===
+
+Valgono queste regole, applicate dal server:
+
+* Nessun salto di stato; una richiesta *consegnata* non cambia più.
+* Una richiesta inviata *non si corregge*: si può solo annullare e, se serve, riaprire. Il centro può anche usare
+  *Ripeti richiesta*, che apre una nuova richiesta già compilata con i dati di quella esistente.
+* Ogni passaggio viaggia con la versione della richiesta (`If-Match`): se due utenti agiscono insieme, il secondo riceve
+  un conflitto e deve ricaricare.
+* Le richieste già *rifiutate* in passato restano visibili e si possono riaprire; il rifiuto non esiste più come azione.
+
+Nell'elenco il filtro *In attesa di me* mostra le richieste che richiedono un'azione dell'utente (il coordinatore per
+quelle da ordinare e da spedire, il centro per quelle spedite) e un pallino con il numero compare sul pulsante nella card
+dello studio. Il PDF della richiesta è disponibile in ogni stato.
+
+== Avvisi email
+
+A ogni evento (nuova richiesta, ordine, spedizione, ricezione, annullo, riapertura) parte una email ai membri dei gruppi
+associati allo studio che hanno la capability e appartengono al centro sponsor o al centro richiedente. Chi compie
+l'azione non riceve l'avviso, salvo il centro che, creando la richiesta, ne riceve la conferma. L'email contiene studio,
+centro, numero, farmaci, stato ed eventuale motivo; nessun dato di pazienti.
+
+L'invio non blocca il passaggio. Ogni invio è registrato in una `Communication` (`completed`, `preparation` se da
+ritentare, `not-done` dopo troppi tentativi) e un job periodico ritenta quelli non recapitati. Nel dettaglio della
+richiesta compare l'avviso *notifica non recapitata* se un invio ha esaurito i tentativi.
+
+[cols="2,1,3"]
+|===
+| Proprietà | Default | Significato
+
+| `drug-supply.link-base`
+| (vuoto)
+| URL pubblico della piattaforma per il link al dettaglio nelle email. Senza, le email partono senza link. In
+  `microservice-config` è valorizzata con `APP_PUBLIC_BASE_URL`.
+
+| `drug-supply.mail.max-attempts`
+| `5`
+| Tentativi massimi per ogni avviso
+
+| `drug-supply.mail.retry-interval`
+| `10m`
+| Intervallo del job di ritentativo
+
+| `drug-supply.mail.claim-timeout`
+| `30m`
+| Dopo questo tempo un avviso preso in carico e mai concluso si considera abbandonato e si ritenta
+|===
+
+Con più istanze del servizio, ogni avviso si prende in carico con un aggiornamento condizionato alla versione: se un'altra
+istanza l'ha già preso, l'istanza corrente lo salta.
+
+== Modello dati FHIR
+
+Una richiesta è un ordine con una o più righe, una per farmaco:
+
+[cols="1,3"]
+|===
+| Risorsa | Contenuto
+
+| `Task` (`drug-supply-order`)
+| L'ordine: stato (`status` e `businessStatus`), identificativo progressivo per studio, studio, gruppi di visibilità
+  (`group_ids`)
+
+| `Task` (`drug-supply-line`) e `SupplyRequest`
+| Una coppia per farmaco: quantità, giacenza, pazienti in trattamento, centro, farmacia
+
+| `SupplyDelivery`
+| Spedizione per riga e un record per ogni lotto ricevuto
+
+| `Provenance`
+| Chi ha fatto cosa e quando, con la nota o il motivo
+
+| `Communication`
+| Un avviso per destinatario, con l'esito dell'invio
+|===
+
+I `Task` di richiesta farmaco *non si scrivono tramite* `/fhir/Task`: li scrive solo il servizio, con identità di
+servizio e dopo aver verificato capability, centro, studio e stato. Il blocco è in `irccs-studio-clinico`
+(`ManagedTaskGuard`, applicato a `TaskController`): ogni flusso con Task propri registra un `ManagedTaskKind`, e le
+scritture su `/fhir/Task` per quei Task rispondono 403.
+
+== Infrastruttura
+
+* `httpd` (`httpd-config/irccs.conf`): instrada `/drug-supply` verso `irccs-studio-clinico:8080/fhir/drug-supply` e
+  `/Medication` verso `irccs-studio-clinico:8080/fhir/Medication`. Senza queste righe le chiamate del frontend non
+  raggiungono il servizio. Lo stesso instradamento serve sullo staging usato dalla build di sviluppo.
+* Policy enforcer (`microservice-config/application.properties`): `/fhir/drug-supply/*` è con
+  `enforcement-mode=DISABLED`, come `/fhir/patients/*`: l'autorizzazione (capability, centro, stato) è nel servizio.
+  `/fhir/Medication` è invece coperta dalle risorse e dai ruoli `medication:*` già presenti nel realm.
+* `APP_PUBLIC_BASE_URL` (`.env`): base pubblica della piattaforma, usata anche per il link nelle email.
