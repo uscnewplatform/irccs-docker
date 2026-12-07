@@ -1,0 +1,210 @@
+= SAE → AdverseEvent: rilascio in staging e produzione
+:toc:
+
+Funzione descritta in xref:sae-adverseevent.adoc[SAE → AdverseEvent]. Stato al 2026-12-07: rami feature committati e pubblicati, versioni già alzate; niente ancora su staging.
+
+Ordine non negoziabile: *libreria → microservizi (immagini) → dati sul server (profilo e questionari) → microservizi
+sul server → dashboard*. La funzione è attiva di default: installare i microservizi prima di collegare i questionari
+blocca il salvataggio delle SAE.
+
+== Fase 0 — Prima di cominciare
+
+. Completare le prove manuali su pascale-local (rifiuto, nesso, cancellazione).
+. Concordare con il cliente: regole sui farmaci sospetti, i questionari non collegabili in automatico.
+. Eseguire il validatore ufficiale HL7 prima di portare il profilo a `1.0.0` (non blocca lo staging).
+
+== Fase 1 — Codice e immagini
+
+=== 1.1 Allineare i rami a develop
+
+I rami `feature/PASTRL-774/saeToAdverseevent` sono stati allineati a develop il 2026-12-07. Se develop avanza ancora:
+commit sul ramo feature, `git merge origin/develop` (in `irccs-docker` il remoto è `infocube-it`) e nuovi test.
+
+[WARNING]
+====
+Le nuove versioni portano anche il resto di develop. Se sull'ambiente è installato uno studio-clinico precedente al
+27.3.0, arriva anche l'analisi dati (`/explore`):
+studio-clinico esegue all'avvio le migrazioni `db/explore` sul database HAPI, e `irccs-docker` aggiunge rotta, percorsi
+e ruoli Keycloak dedicati. Allinearli prima di aggiornare studio-clinico, e fare il dump (2.1) prima dell'avvio.
+====
+
+=== 1.2 Versioni
+
+Già alzate sui rami feature. Jenkins pubblica l'immagine con la versione del pom o del `package.json`, anche da un ramo
+feature: per ogni nuovo giro di rilascio vanno aumentate prima del push.
+
+[cols="2,1"]
+|===
+|Repository |Versione
+
+|`irccs-common` |27.3.0
+|`studio-clinico` |27.4.0
+|`anagrafica-pazienti` |27.4.0
+|dashboard |3.7.0
+|===
+
+=== 1.3 Unire, in quest'ordine
+
+. `irccs-common`: PR e merge su develop. La libreria arriva su Nexus *solo da develop o da tag*. Attendere la build
+  verde.
+. `studio-clinico` e `anagrafica-pazienti`: rilanciare la build (fallisce finché la libreria 27.3.0 non è su Nexus),
+  poi PR e merge.
+. Dashboard: PR e merge. Il `.env` usato per la build non deve puntare a un altro ambiente.
+. `irccs-docker`: PR e merge.
+
+Se Jenkins non parte da solo, lanciare le build a mano. Verificare su Nexus le quattro versioni.
+
+[WARNING]
+====
+La pagina report CRF di `feature/reportistica-pagina` (3 commit non in develop) non fa parte di questo rilascio. Se lo staging la sta già usando,
+una dashboard costruita da develop la toglie.
+====
+
+== Fase 2 — Staging
+
+Eseguire dall'host di staging, o dal proprio PC con un tunnel verso HAPI:
+
+[source,bash]
+----
+ssh -L 18080:127.0.0.1:8080 <utente>@<host-staging>
+export FHIR=http://localhost:18080/fhir      # controllare SEMPRE che sia l'ambiente giusto
+----
+
+=== 2.1 Salvataggio di sicurezza
+
+Sul server, nella cartella di `irccs-docker`:
+
+[source,bash]
+----
+set -a; . ./.env; set +a
+docker exec postgres-hapi-fhir pg_dump -U "$HAPI_DB_USER" -Fc "$HAPI_DB_NAME" > ~/hapi-pre-pastrl774.dump
+ls -lh ~/hapi-pre-pastrl774.dump
+cp .env ~/env-pre-pastrl774          # contiene le versioni attuali, per tornare indietro
+----
+
+=== 2.2 Profilo e questionari (prima dei microservizi)
+
+Dalla cartella `irccs-docker` aggiornata:
+
+[source,bash]
+----
+data-import/fhir-profiles/install.sh $FHIR
+
+python3 data-import/sae-physician-field/convert-sae-physician-field.py --fhir-url $FHIR          # dry-run
+python3 data-import/sae-adverse-event/link-sae-adverse-event.py --fhir-url $FHIR                # dry-run
+----
+
+Leggere i due rapporti. Poi:
+
+[source,bash]
+----
+python3 data-import/sae-physician-field/convert-sae-physician-field.py --fhir-url $FHIR --apply
+python3 data-import/sae-adverse-event/link-sae-adverse-event.py --fhir-url $FHIR --apply
+python3 data-import/sae-adverse-event/link-sae-adverse-event.py --fhir-url $FHIR                # atteso: 0 da collegare
+----
+
+Lo script esce con codice 1 se salta dei questionari: è atteso, ma *l'elenco dei saltati va gestito* (in locale 14,
+senza domanda sulla data). Le SAE su quei questionari non saranno salvabili: collegarli dal designer dopo il passo
+2.4, oppure togliere le SAE interessate dall'uso, oppure tenere `SAE_ADVERSE_EVENT_ENABLED=false`.
+
+=== 2.3 Microservizi
+
+Nel `.env` del server:
+
+[source,properties]
+----
+IRCCS_STUDIO_CLINICO_VERSION=27.4.0
+IRCCS_ANAGRAFICA_VERSION=27.4.0
+SAE_ADVERSE_EVENT_ENABLED=true
+SAE_ADVERSE_EVENT_RECONCILE=report
+----
+
+[source,bash]
+----
+docker compose pull irccs-microservice-studio-clinico irccs-microservice-anagrafica-pazienti
+docker compose up -d --no-deps irccs-microservice-studio-clinico irccs-microservice-anagrafica-pazienti
+docker logs --since 3m irccs-studio-clinico 2>&1 | grep -c '"level":"ERROR"'
+----
+
+=== 2.4 Dashboard
+
+Nel `.env` impostare `IRCCS_HTTPD_VERSION=3.7.0` e `IRCCS_HTTPD_BRANCH`: l'immagine è
+`irccs-httpd-dashboard/<branch>:<versione>` (default `develop`; per una build da tag il branch è il nome del tag).
+Controllare su Nexus il percorso pubblicato. Poi:
+
+[source,bash]
+----
+docker compose pull irccs-httpd
+docker compose up -d --no-deps irccs-httpd
+bash httpd-config/generate-versions-env.sh .env httpd-config/versions.json
+docker compose up -d --no-deps --force-recreate irccs-httpd
+----
+
+Verificare che `config.js` punti allo staging.
+
+=== 2.5 Collaudo (dati di prova)
+
+. SAE con ultimo trattamento precedente all'inizio: rifiutata con messaggio comprensibile.
+. SAE senza medico: rifiutata.
+. SAE corretta, un farmaco "Probabile" e uno "Improbabile": salvata.
+. `GET $FHIR/AdverseEvent/sae-<id>`: un solo farmaco sospetto, studio e paziente corretti.
+. Modifica della data di insorgenza: stessa risorsa, data aggiornata.
+. SAE compilata da link pubblico, se usato.
+. Cancellazione: l'evento risponde `410`.
+. Una CRF non SAE si salva come prima.
+. Audit: la scrittura dell'evento è intestata all'utente.
+
+=== 2.6 Recupero delle SAE già compilate
+
+La mattina dopo (il controllo gira alle 03:15):
+
+[source,bash]
+----
+docker logs irccs-studio-clinico 2>&1 | grep SAE-ADVERSE-EVENT-DIVERGENCE | tail -1
+----
+
+Per non aspettare, aggiungere al `.env` `IRCCS_SAE_ADVERSE_EVENT_RECONCILE_CRON=0 0/5 * * * ?`, ricreare
+studio-clinico, leggere il log e *togliere la riga*.
+
+Valutare *mancanti* e *non generabili*. Con il via libera: `SAE_ADVERSE_EVENT_RECONCILE=apply`, ricreare
+studio-clinico, attendere un giro, controllare il log e riportare a `report`.
+
+== Fase 3 — Produzione
+
+Solo dopo il collaudo dello staging e il via libera del cliente. Concordare una finestra senza compilazioni di SAE.
+
+. Portare in `git pascale/irccs-docker` con modifiche mirate: `fhir-ig/`, `data-import/fhir-profiles/`,
+  `data-import/sae-adverse-event/`, la correzione di `convert-sae-physician-field.py`, le due variabili in
+  `.env_example`, queste due pagine e `nav.adoc`. Non copiare file di configurazione interi. Quel repository ha già
+  modifiche non committate (`irccs.conf`, `application.properties`): non confonderle con queste.
+. Annotare le versioni oggi in produzione (`.env` sul server), non quelle del repository.
+. Controllare quali altre novità portano le nuove versioni rispetto a quelle installate: il salto include tutto ciò
+  che è entrato in develop, non solo questa funzione. Alcuni rilasci hanno vincoli propri (per esempio studio-clinico
+  e webpush vanno aggiornati insieme se la correzione di sicurezza webpush non è ancora in produzione).
+. Ripetere i passi 2.1–2.4 sull'host di produzione. Verificare che il dump sia leggibile.
+. Collaudo ridotto, senza inventare SAE su pazienti reali: salvataggio di una CRF non SAE, apertura di una SAE
+  esistente, lettura dei log. La prima SAE vera va controllata con `GET AdverseEvent/sae-<id>`.
+. Passo 2.6 con `report`; `apply` solo dopo approvazione dell'elenco.
+
+== Come tornare indietro
+
+[cols="2,3"]
+|===
+|Problema |Azione
+
+|Le SAE non si salvano
+|`SAE_ADVERSE_EVENT_ENABLED=false` nel `.env`, poi
+`docker compose up -d --no-deps irccs-microservice-studio-clinico irccs-microservice-anagrafica-pazienti`.
+Le SAE salvate nel frattempo si recuperano riaccendendo e usando il controllo.
+
+|Difetto nei microservizi o nella dashboard
+|Rimettere le versioni precedenti nel `.env` e ricreare i container.
+
+|Questionari collegati male
+|Correggere dal designer o ripristinare la versione precedente del Questionnaire dallo storico FHIR.
+
+|Eventi generati da rimuovere
+|Non necessario: sono risorse aggiuntive e non modificano le compilazioni.
+|===
+
+Il ripristino del dump è l'ultima risorsa: perde tutto ciò che è stato inserito dopo.

@@ -1,0 +1,166 @@
+= SAE → AdverseEvent (PASTRL-774)
+:toc:
+:toclevels: 3
+
+Ogni SAE (compilazione di una CRF SAE) genera una risorsa FHIR R4 `AdverseEvent` conforme al profilo del Pascale.
+La compilazione resta la fonte del dato; l'evento avverso ne è la rappresentazione strutturata.
+
+== Comportamento
+
+[cols="1,2"]
+|===
+|Azione sulla SAE |Effetto
+
+|Salvataggio (anche in bozza)
+|L'`AdverseEvent` viene creato o aggiornato.
+
+|Dati obbligatori mancanti o incoerenti
+|Salvataggio rifiutato (422). Nulla viene scritto, nemmeno la bozza.
+
+|Evento non registrabile per un errore del server
+|Il salvataggio della SAE viene annullato (503): non esistono SAE senza evento.
+
+|Cancellazione (anche massiva)
+|L'`AdverseEvent` viene cancellato.
+
+|Modifica o cancellazione diretta di un evento `sae-*`
+|Rifiutata (403): l'evento cambia solo attraverso la SAE.
+|===
+
+Vale per la dashboard e per il link pubblico di compilazione.
+
+== Identificativo e collegamento
+
+L'id dell'evento è `sae-{id della QuestionnaireResponse}`.
+
+* Dalla SAE all'evento: `GET AdverseEvent/sae-68809` (più SAE: `GET AdverseEvent?_id=sae-68809,sae-68553`).
+* Dall'evento alla SAE: estensione `sae-source-response`.
+* `404`: CRF non SAE, oppure SAE precedente alla funzione non ancora recuperata. `410`: cancellato.
+
+Il prefisso serve perché HAPI rifiuta un id scelto dal client composto da sole cifre (`HAPI-0960`). L'id derivato
+rende creazione e modifica la stessa operazione, evita doppioni e permette di riconoscere gli eventi in sola lettura.
+Alternative scartate: id numerico di HAPI salvato nella compilazione (doppia scrittura, doppioni in caso di errore);
+numero della SAE in `AdverseEvent.identifier` (in R4 non è ricercabile senza un parametro di ricerca dedicato).
+
+== Collegamento fra domande e campi
+
+Il legame è dichiarato nel Questionnaire con `item.definition`, che punta a un elemento del profilo. Niente testi o
+linkId fissi nel codice. Si imposta con lo script per i questionari J-LI o dal designer della dashboard.
+
+Base: `http://irccs.pascale.napoli.it/fhir/StructureDefinition/`.
+
+[cols="2,2,1"]
+|===
+|`item.definition` (dopo la base) |Dato |Obbligatorio
+
+|`pascale-sae-adverseevent#AdverseEvent.date` |Data di insorgenza |sì
+|`...#AdverseEvent.event` |Evento CTCAE (grado e SOC sono le sotto-risposte) |sì
+|`...#AdverseEvent.contributor` |Medico che riporta (selettore di Practitioner esistenti) |sì
+|`...#AdverseEvent.outcome` |Esito |no
+|`...#AdverseEvent.seriousness` |Motivi di serietà e testo "Specificare" |no
+|`...#AdverseEvent.extension:description` |Descrizione |no
+|`...#AdverseEvent.extension:outcomeDate` |Data dell'esito |no
+|`...#AdverseEvent.suspectEntity.instance` |Trattamenti in corso |no
+|`...#AdverseEvent.suspectEntity.causality.assessment` |Nesso, per farmaco |no
+|`...#AdverseEvent.suspectEntity.extension:drugAction` |Provvedimento, per farmaco |no
+|`pascale-sae-drug#MedicationStatement.effective[x].start` |Inizio trattamento, per farmaco |no
+|`pascale-sae-drug#MedicationStatement.effective[x].end` |Ultimo trattamento, per farmaco |no
+|===
+
+Le domande per farmaco portano l'estensione `adverse-event-suspect-drug`. Le opzioni di esito e nesso portano
+`adverse-event-answer-code` con il codice HL7 corrispondente.
+
+Studio e paziente derivano dal percorso di cura e dalla compilazione; chi registra (`recorder`) è l'utente del primo
+salvataggio.
+
+=== Regole
+
+* Grado 1 → `mild`; 2 → `moderate`; 3, 4, 5 → `severe`. Il grado CTCAE è conservato in un secondo codice.
+* Un farmaco con nesso *improbabile* o *non correlato* non è sospetto, anche se ha date o è fra i trattamenti in corso.
+* Un farmaco senza nesso compilato è sospetto se è fra i trattamenti in corso o ha date di trattamento.
+* Ogni risposta sul nesso deve essere abbinata. "N/A" si dichiara come `CodeSystem/sae-answer#no-assessment`.
+* "Ultimo trattamento" precedente a "inizio" blocca il salvataggio.
+
+== Profilo FHIR
+
+Sorgenti in `fhir-ig/` (FSH); `fhir-ig/build.sh` genera in `data-import/fhir-profiles/` il bundle da installare, il
+pacchetto `it.napoli.pascale.fhir.sae.tgz` e la pagina `profilo-sae-adverseevent.html`. Versione `0.1.0`, bozza.
+
+Limite noto: HAPI 8.0.0 segnala un falso errore sul binding di `severity` durante `$validate`. `fhir-ig/validate.py`
+lo ignora. Il validatore ufficiale HL7 non è stato ancora eseguito.
+
+== Componenti modificati
+
+[cols="1,3"]
+|===
+|Repository |Contenuto
+
+|`irccs-common`
+|`SaeAdverseEventMapper`, `SaeAdverseEventService`, `SaeAdverseEventFhirGateway`, `SaeStudyResolver`,
+`AdverseEventFlow`; modifiche a `QuestionnaireResponseFlow`, `FhirInterceptor`; `FhirClient.findById`.
+
+|`irccs-microservice-studio-clinico`
+|Allineamento per il link pubblico (`PatientQuestionnaireResponseController`), `SaeAdverseEvents`,
+`SaeAdverseEventReconcileScheduler`.
+
+|`irccs-microservice-anagrafica-pazienti`
+|Nessun sorgente: va ricostruito con la nuova libreria (espone `/AdverseEvent`).
+
+|`irccs-react-dashboard`
+|Collegamento dei campi nel designer, messaggi di rifiuto (it/en), testi `saeAe`.
+
+|`irccs-docker`
+|`fhir-ig/`, `data-import/fhir-profiles/`, `data-import/sae-adverse-event/`, correzione della paginazione in
+`data-import/sae-physician-field/`, variabili in `.env_example`.
+|===
+
+== Configurazione
+
+[cols="2,1,3"]
+|===
+|Variabile |Default |Significato
+
+|`SAE_ADVERSE_EVENT_ENABLED` |`true`
+|`false` spegne la creazione degli eventi (le SAE si salvano come prima). La sola lettura di `sae-*` resta.
+
+|`SAE_ADVERSE_EVENT_RECONCILE` |`report`
+|Controllo notturno di studio-clinico: `report` solo log, `apply` crea, aggiorna e rimuove eventi (mai le
+compilazioni), `off` spento.
+
+|`IRCCS_SAE_ADVERSE_EVENT_RECONCILE_CRON` |`0 15 3 * * ?`
+|Orario del controllo.
+|===
+
+== Controllo notturno
+
+Segnala, con marker `SAE-ADVERSE-EVENT-DIVERGENCE`, gli eventi:
+
+* *mancanti*: SAE senza evento (anche quelle precedenti alla funzione);
+* *superati*: evento diverso da quello che la SAE genererebbe oggi;
+* *orfani*: evento senza più la SAE;
+* *non generabili*: SAE con dati obbligatori mancanti (il log riporta solo id e nomi dei campi).
+
+== Audit
+
+La scrittura dell'evento è intestata all'utente che salva; per link pubblico e controllo notturno all'account di
+servizio.
+
+== Verifiche eseguite (pascale-local)
+
+* Test automatici: libreria 350 e dashboard 915 passati; `studio-clinico` 374 su 375 (un test di integrazione non
+  trova Docker). Dopo quel giro è cambiata solo la libreria.
+* Su HAPI locale: rifiuti 422, creazione, modifica, cancellazione, sola lettura 403, rilevamento di mancanti e
+  superati, audit senza letture fallite.
+* Da dashboard: salvataggio reale di una SAE.
+
+*Non ancora provati:* da dashboard rifiuto, nesso e cancellazione; cancellazione massiva e `apply` su server reale;
+validatore ufficiale HL7; test E2E `setup/dev/e2e_sae_adverseevent.py`.
+
+== Limiti e punti aperti
+
+* Il blocco fra salvataggi concorrenti vale per singola istanza del servizio; fra repliche resta il controllo notturno.
+* Cancellare dal server il Practitioner che ha registrato un evento viene rifiutato con 409 (integrità referenziale);
+  lo stesso è atteso per paziente e studio citati.
+* Per un export verso terzi (farmacovigilanza) mancano: stato della SAE nell'evento (le bozze generano eventi come le
+  SAE concluse), criteri di serietà con codici HL7, identificativo univoco fra ambienti, MedDRA, AIC/ATC, procedura di
+  export, conferma scritta dell'esclusione dei farmaci "non correlati" e del significato di "N/A".

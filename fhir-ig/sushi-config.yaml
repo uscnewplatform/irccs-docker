@@ -1,0 +1,9 @@
+id: it.napoli.pascale.fhir.sae
+canonical: http://irccs.pascale.napoli.it/fhir
+name: PascaleSae
+title: "AdverseEvent da SAE - IRCCS Pascale"
+description: "Profilo FHIR R4 dell'AdverseEvent generato dalle SAE della piattaforma studi clinici."
+version: 0.1.0
+status: draft
+fhirVersion: 4.0.1
+FSHOnly: true
