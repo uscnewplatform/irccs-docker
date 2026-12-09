@@ -11,4 +11,6 @@
 * xref:farmaci-aifa.adoc[Import Farmaci AIFA]
 * xref:librerie-crf.adoc[Librerie CRF — Gestione e Import]
 * xref:ticket-crf.adoc[Query sulle CRF — Funzionale e architettura]
+* xref:sae-adverseevent.adoc[SAE → AdverseEvent]
+* xref:sae-adverseevent-rilascio.adoc[SAE → AdverseEvent: rilascio]
 * xref:changelog.adoc[Changelog]

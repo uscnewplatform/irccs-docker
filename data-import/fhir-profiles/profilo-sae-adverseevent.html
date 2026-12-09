@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profilo FHIR evento avverso da SAE</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1c2430;--mute:#5b6573;--line:#d9dee6;--soft:#f4f6f9;--accent:#0b5394}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--fg:#e6e9ee;--mute:#9aa5b4;--line:#2c333e;--soft:#1a2029;--accent:#7db4ec}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif}
+main{max-width:60rem;margin:0 auto;padding:2rem 1.25rem 4rem}
+h1{font-size:1.6rem;line-height:1.25;margin:0 0 .25rem}
+h2{font-size:1.15rem;margin:2.5rem 0 .75rem;border-bottom:2px solid var(--accent);padding-bottom:.25rem}
+.sub{color:var(--mute);margin:0 0 1.5rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}
+th,td{border:1px solid var(--line);padding:.45rem .6rem;text-align:left;vertical-align:top}
+th{background:var(--soft)}
+td code{display:block;color:var(--mute);font-size:.8rem}
+code,pre{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+pre{background:var(--soft);border:1px solid var(--line);padding:1rem;overflow:auto;font-size:.8rem;white-space:pre}
+.obbligatorio{font-weight:600;color:var(--accent)}
+.facoltativo{color:var(--mute)}
+@media print{main{max-width:none;padding:0}h2{break-after:avoid}tr{break-inside:avoid}details{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Profilo FHIR dell'evento avverso serio (SAE)</h1>
+<p class="sub">IRCCS Istituto Nazionale Tumori Fondazione G. Pascale · <code>PascaleSaeAdverseEvent</code> ·
+versione 0.1.0 · <strong>bozza, in attesa di approvazione</strong> · FHIR R4 (4.0.1)</p>
+
+<p>Ogni SAE compilata in uno studio clinico genera una risorsa FHIR <code>AdverseEvent</code>. Modificando la SAE si
+aggiorna la stessa risorsa; cancellandola si cancella anche la risorsa. Questo documento descrive quali dati
+contiene, quali sono obbligatori e con quali codifiche.</p>
+
+<h2>Dati registrati</h2>
+<div class="scroll"><table><thead><tr><th>Dato</th><th>Presenza</th><th>Contenuto</th><th>Origine nella SAE</th></tr></thead><tbody><tr><td><strong>Paziente</strong><code>subject</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Riferimento al paziente</td><td>Paziente della compilazione</td></tr><tr><td><strong>Studio</strong><code>study</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Riferimento allo studio clinico</td><td>Percorso di cura in cui si compila la SAE</td></tr><tr><td><strong>Evento</strong><code>event</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Termine CTCAE (versioni 4, 5, 6)</td><td>Domanda «Evento (e Grado)»</td></tr><tr><td><strong>Classe organo (SOC)</strong><code>category</code></td><td><span class="facoltativo">facoltativo</span><code>0..1</code></td><td>Nome della SOC, solo testo</td><td>Scelta dell&#x27;evento</td></tr><tr><td><strong>Gravità</strong><code>severity</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Due codici: gravità HL7 e grado CTCAE 1-5. Come testo, la descrizione CTCAE del grado</td><td>Grado dell&#x27;evento</td></tr><tr><td><strong>Serietà</strong><code>seriousness</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Sempre «Serious», più i motivi scelti e l&#x27;eventuale testo libero</td><td>Domande sui criteri di serietà</td></tr><tr><td><strong>Data di insorgenza</strong><code>date</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Data</td><td>Domanda sulla data di insorgenza</td></tr><tr><td><strong>Esito</strong><code>outcome</code></td><td><span class="facoltativo">facoltativo</span><code>0..1</code></td><td>Codice HL7 dell&#x27;esito</td><td>Domanda sull&#x27;esito</td></tr><tr><td><strong>Medico che riporta</strong><code>contributor</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Riferimento al medico</td><td>Medico scelto dall&#x27;elenco</td></tr><tr><td><strong>Chi ha registrato</strong><code>recorder</code></td><td><span class="facoltativo">facoltativo</span><code>0..1</code></td><td>Riferimento all&#x27;operatore; resta quello del primo salvataggio</td><td>Utente che salva</td></tr><tr><td><strong>Data di registrazione</strong><code>recordedDate</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Primo salvataggio, non cambia più</td><td>Automatica</td></tr><tr><td><strong>Farmaci sospetti</strong><code>suspectEntity</code></td><td><span class="facoltativo">facoltativo</span><code>0..*</code></td><td>Un elemento per farmaco, vedi sotto</td><td>Domande per farmaco</td></tr><tr><td><strong>Nesso di causalità</strong><code>suspectEntity.causality</code></td><td><span class="facoltativo">facoltativo</span><code>0..1</code></td><td>Valutazione HL7, esclusa «improbabile»</td><td>Domanda sul nesso, per farmaco</td></tr><tr><td><strong>Tipo di evento</strong><code>actuality</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Sempre «actual» (evento avvenuto)</td><td>Automatico</td></tr></tbody></table></div>
+
+<h2>Regole</h2>
+<ul>
+<li>Se manca un dato obbligatorio la SAE <strong>non viene salvata</strong>, nemmeno in bozza, e l'operatore vede
+quale dato completare.</li>
+<li>Se l'evento avverso non può essere registrato per un problema tecnico, la SAE non viene salvata.</li>
+<li>Un farmaco con nesso <strong>«improbabile»</strong> o <strong>«non correlato»</strong> non è sospetto e non
+compare nell'evento. La valutazione resta nella SAE.</li>
+<li>Un farmaco senza nesso compilato è sospetto se è fra i trattamenti in corso o ha date di trattamento.</li>
+<li>La data di ultimo trattamento non può precedere quella di inizio: il salvataggio è rifiutato.</li>
+<li>Ogni risposta sul nesso deve essere abbinata nel questionario, anche «N/A» (nessuna valutazione): una risposta
+non abbinata blocca il salvataggio.</li>
+<li>L'evento avverso non si modifica né si cancella direttamente: cambia solo attraverso la SAE.</li>
+<li>Un controllo notturno segnala le SAE il cui evento manca o non è aggiornato.</li>
+</ul>
+
+<h2>Farmaco sospetto</h2>
+<p>Ogni farmaco sospetto è un <code>MedicationStatement</code> contenuto nell'evento (profilo
+<code>PascaleSaeDrug</code>). Accanto può esserci il provvedimento preso sul farmaco.</p>
+<div class="scroll"><table><thead><tr><th>Dato</th><th>Presenza</th><th>Contenuto</th><th>Origine nella SAE</th></tr></thead><tbody><tr><td><strong>Farmaco</strong><code>medication[x]</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Nome del farmaco in studio, con codice locale</td><td>Farmaci in studio</td></tr><tr><td><strong>Paziente</strong><code>subject</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Stesso paziente dell&#x27;evento</td><td>Automatico</td></tr><tr><td><strong>Periodo di trattamento</strong><code>effective[x]</code></td><td><span class="facoltativo">facoltativo</span><code>0..1</code></td><td>Inizio e ultimo trattamento</td><td>Date del farmaco</td></tr><tr><td><strong>Stato</strong><code>status</code></td><td><span class="obbligatorio">obbligatorio</span><code>1..1</code></td><td>Sempre «unknown»: la SAE non lo raccoglie</td><td>Automatico</td></tr></tbody></table></div>
+
+<h2>Codifiche</h2>
+<h3>Gravità</h3>
+<div class="scroll"><table><thead><tr><th>Grado CTCAE</th><th>Gravità HL7</th></tr></thead><tbody><tr><td>Grado 1</td><td>mild (lieve)</td></tr><tr><td>Grado 2</td><td>moderate (moderata)</td></tr><tr><td>Grado 3</td><td>severe (grave)</td></tr><tr><td>Grado 4</td><td>severe (grave)</td></tr><tr><td>Grado 5</td><td>severe (grave)</td></tr></tbody></table></div>
+<h3>Nesso di causalità ammesso per un farmaco sospetto</h3>
+<div class="scroll"><table><thead><tr><th>Codice HL7</th><th>Significato</th></tr></thead><tbody><tr><td><code>Certain</code></td><td>certo</td></tr><tr><td><code>Probably-Likely</code></td><td>probabile</td></tr><tr><td><code>Possible</code></td><td>possibile</td></tr><tr><td><code>Conditional-Classified</code></td><td>condizionale</td></tr><tr><td><code>Unassessable-Unclassifiable</code></td><td>non valutabile</td></tr></tbody></table></div>
+<p>Le risposte del questionario su esito e nesso sono abbinate ai codici HL7 nel designer del questionario.</p>
+
+<h2>Estensioni</h2>
+<p>Usate solo dove FHIR R4 non ha un campo adatto. Le ultime due stanno sul questionario SAE e dicono come leggere
+le risposte.</p>
+<div class="scroll"><table><thead><tr><th>Estensione</th><th>A cosa serve</th><th>Dove si trova</th></tr></thead><tbody><tr><td><strong>Descrizione dell&#x27;evento</strong><code>sae-description</code></td><td>Descrizione libera dell&#x27;evento avverso serio.</td><td><code>AdverseEvent</code></td></tr><tr><td><strong>Data dell&#x27;esito</strong><code>sae-outcome-date</code></td><td>Data a cui si riferisce l&#x27;esito dell&#x27;evento.</td><td><code>AdverseEvent</code></td></tr><tr><td><strong>Ciclo di cura</strong><code>sae-careplan</code></td><td>CarePlan (ciclo) nel quale è stata compilata la SAE.</td><td><code>AdverseEvent</code></td></tr><tr><td><strong>Compilazione SAE di origine</strong><code>sae-source-response</code></td><td>QuestionnaireResponse da cui è stato generato l&#x27;evento.</td><td><code>AdverseEvent</code></td></tr><tr><td><strong>Provvedimento sul farmaco</strong><code>sae-drug-action</code></td><td>Provvedimento preso sul farmaco sospetto.</td><td><code>AdverseEvent.suspectEntity</code></td></tr><tr><td><strong>Codice AdverseEvent di una risposta</strong><code>adverse-event-answer-code</code></td><td>Su un&#x27;opzione di risposta di una CRF SAE: codice HL7 da registrare nell&#x27;AdverseEvent.</td><td><code>Questionnaire.item.answerOption</code></td></tr><tr><td><strong>Farmaco a cui si riferisce la domanda</strong><code>adverse-event-suspect-drug</code></td><td>Su una domanda di una CRF SAE: farmaco in studio a cui si riferisce la risposta.</td><td><code>Questionnaire.item</code></td></tr></tbody></table></div>
+
+<h2>Identificativi e installazione</h2>
+<div class="scroll"><table><thead><tr><th>Elemento</th><th>Valore</th></tr></thead><tbody><tr><td>Base canonica</td><td><code>http://irccs.pascale.napoli.it/fhir</code></td></tr><tr><td>Profilo evento</td><td><code>http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-adverseevent</code></td></tr><tr><td>Profilo farmaco</td><td><code>http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-drug</code></td></tr><tr><td>Pacchetto</td><td><code>it.napoli.pascale.fhir.sae.tgz</code></td></tr><tr><td>Installazione su un server FHIR</td><td><code>./install.sh &lt;URL del server&gt;</code></td></tr></tbody></table></div>
+<p>Gli indirizzi sono identificativi: il profilo non è ancora pubblicato su quel dominio.</p>
+<p>Il profilo deriva dall'<code>AdverseEvent</code> di FHIR R4: fra i pacchetti HL7 Italia esaminati (base, core,
+terminology, dossier-pharma, lab-report) non c'è un profilo su questa risorsa.</p>
+
+<h2>Da completare prima della versione 1.0.0</h2>
+<ul>
+<li>Conferma delle regole da parte della farmacovigilanza.</li>
+<li>Verifica con il validatore ufficiale HL7. La verifica su server HAPI 8.0.0 dà un falso errore sulla gravità,
+dovuto alla presenza dei due codici.</li>
+<li>Autorizzazione dell'Istituto alla pubblicazione.</li>
+</ul>
+
+<details>
+<summary>Esempio completo (dati fittizi)</summary>
+<pre>{
+  &quot;resourceType&quot;: &quot;AdverseEvent&quot;,
+  &quot;id&quot;: &quot;sae-123&quot;,
+  &quot;meta&quot;: {
+    &quot;profile&quot;: [ &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-adverseevent&quot; ]
+  },
+  &quot;contained&quot;: [ {
+    &quot;resourceType&quot;: &quot;MedicationStatement&quot;,
+    &quot;id&quot;: &quot;drug-tremelimumab&quot;,
+    &quot;meta&quot;: {
+      &quot;profile&quot;: [ &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-drug&quot; ]
+    },
+    &quot;status&quot;: &quot;unknown&quot;,
+    &quot;medicationCodeableConcept&quot;: {
+      &quot;coding&quot;: [ {
+        &quot;system&quot;: &quot;https://irccs-pascale.it/fhir/CodeSystem/ecrf-option&quot;,
+        &quot;code&quot;: &quot;tremelimumab&quot;,
+        &quot;display&quot;: &quot;tremelimumab&quot;
+      } ]
+    },
+    &quot;subject&quot;: {
+      &quot;reference&quot;: &quot;Patient/7&quot;
+    }
+  }, {
+    &quot;resourceType&quot;: &quot;MedicationStatement&quot;,
+    &quot;id&quot;: &quot;drug-durvalumab&quot;,
+    &quot;meta&quot;: {
+      &quot;profile&quot;: [ &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-drug&quot; ]
+    },
+    &quot;status&quot;: &quot;unknown&quot;,
+    &quot;medicationCodeableConcept&quot;: {
+      &quot;coding&quot;: [ {
+        &quot;system&quot;: &quot;https://irccs-pascale.it/fhir/CodeSystem/ecrf-option&quot;,
+        &quot;code&quot;: &quot;durvalumab&quot;,
+        &quot;display&quot;: &quot;durvalumab&quot;
+      } ]
+    },
+    &quot;subject&quot;: {
+      &quot;reference&quot;: &quot;Patient/7&quot;
+    },
+    &quot;effectivePeriod&quot;: {
+      &quot;start&quot;: &quot;2026-10-01&quot;,
+      &quot;end&quot;: &quot;2026-10-20&quot;
+    }
+  } ],
+  &quot;extension&quot;: [ {
+    &quot;url&quot;: &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-description&quot;,
+    &quot;valueString&quot;: &quot;testo&quot;
+  }, {
+    &quot;url&quot;: &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-outcome-date&quot;,
+    &quot;valueDate&quot;: &quot;2026-10-25&quot;
+  }, {
+    &quot;url&quot;: &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-careplan&quot;,
+    &quot;valueReference&quot;: {
+      &quot;reference&quot;: &quot;CarePlan/55&quot;
+    }
+  }, {
+    &quot;url&quot;: &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-source-response&quot;,
+    &quot;valueReference&quot;: {
+      &quot;reference&quot;: &quot;QuestionnaireResponse/123&quot;
+    }
+  } ],
+  &quot;actuality&quot;: &quot;actual&quot;,
+  &quot;category&quot;: [ {
+    &quot;text&quot;: &quot;Blood and lymphatic system disorders&quot;
+  } ],
+  &quot;event&quot;: {
+    &quot;coding&quot;: [ {
+      &quot;system&quot;: &quot;https://ncicb.nci.nih.gov/xml/owl/EVS/ctcae-v6&quot;,
+      &quot;code&quot;: &quot;10002272&quot;,
+      &quot;display&quot;: &quot;Anemia&quot;
+    } ]
+  },
+  &quot;subject&quot;: {
+    &quot;reference&quot;: &quot;Patient/7&quot;
+  },
+  &quot;date&quot;: &quot;2026-10-02&quot;,
+  &quot;recordedDate&quot;: &quot;2026-10-02T10:00:00Z&quot;,
+  &quot;seriousness&quot;: {
+    &quot;coding&quot;: [ {
+      &quot;system&quot;: &quot;http://terminology.hl7.org/CodeSystem/adverse-event-seriousness&quot;,
+      &quot;code&quot;: &quot;Serious&quot;,
+      &quot;display&quot;: &quot;Serious&quot;
+    }, {
+      &quot;system&quot;: &quot;https://irccs-pascale.it/fhir/CodeSystem/ecrf-option&quot;,
+      &quot;code&quot;: &quot;ricovero&quot;,
+      &quot;display&quot;: &quot;ricovero&quot;
+    } ],
+    &quot;text&quot;: &quot;altro&quot;
+  },
+  &quot;severity&quot;: {
+    &quot;coding&quot;: [ {
+      &quot;system&quot;: &quot;http://terminology.hl7.org/CodeSystem/adverse-event-severity&quot;,
+      &quot;code&quot;: &quot;severe&quot;,
+      &quot;display&quot;: &quot;Severe&quot;
+    }, {
+      &quot;system&quot;: &quot;http://irccs.pascale.napoli.it/fhir/CodeSystem/ctcae-grade&quot;,
+      &quot;code&quot;: &quot;3&quot;,
+      &quot;display&quot;: &quot;Grado 3&quot;
+    } ],
+    &quot;text&quot;: &quot;Grade 3&quot;
+  },
+  &quot;outcome&quot;: {
+    &quot;coding&quot;: [ {
+      &quot;system&quot;: &quot;http://terminology.hl7.org/CodeSystem/adverse-event-outcome&quot;,
+      &quot;code&quot;: &quot;resolved&quot;
+    } ]
+  },
+  &quot;recorder&quot;: {
+    &quot;reference&quot;: &quot;Practitioner/5&quot;
+  },
+  &quot;contributor&quot;: [ {
+    &quot;reference&quot;: &quot;Practitioner/9&quot;
+  } ],
+  &quot;suspectEntity&quot;: [ {
+    &quot;instance&quot;: {
+      &quot;reference&quot;: &quot;#drug-tremelimumab&quot;
+    }
+  }, {
+    &quot;extension&quot;: [ {
+      &quot;url&quot;: &quot;http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-drug-action&quot;,
+      &quot;valueCodeableConcept&quot;: {
+        &quot;coding&quot;: [ {
+          &quot;system&quot;: &quot;https://irccs-pascale.it/fhir/CodeSystem/ecrf-option&quot;,
+          &quot;code&quot;: &quot;sospeso&quot;,
+          &quot;display&quot;: &quot;sospeso&quot;
+        } ]
+      }
+    } ],
+    &quot;instance&quot;: {
+      &quot;reference&quot;: &quot;#drug-durvalumab&quot;
+    },
+    &quot;causality&quot;: [ {
+      &quot;assessment&quot;: {
+        &quot;coding&quot;: [ {
+          &quot;system&quot;: &quot;http://terminology.hl7.org/CodeSystem/adverse-event-causality-assess&quot;,
+          &quot;code&quot;: &quot;Possible&quot;
+        } ]
+      }
+    } ]
+  } ],
+  &quot;study&quot;: [ {
+    &quot;reference&quot;: &quot;ResearchStudy/3&quot;
+  } ]
+}
+</pre>
+</details>
+</main>
+</body>
+</html>
