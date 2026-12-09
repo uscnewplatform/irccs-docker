@@ -1,10 +1,10 @@
 = SAE → AdverseEvent: rilascio in staging e produzione
 :toc:
 
-Funzione descritta in xref:sae-adverseevent.adoc[SAE → AdverseEvent]. Stato al 2026-12-07: rami feature committati e pubblicati, versioni già alzate; niente ancora su staging.
+Funzione descritta in xref:sae-adverseevent.adoc[SAE → AdverseEvent]. Stato al 2026-12-09: la logica SAE sta in `studio-clinico`, non più nella libreria (`irccs-common` non cambia); in locale e non ancora committata; niente su staging.
 
-Ordine non negoziabile: *libreria → microservizi (immagini) → dati sul server (profilo e questionari) → microservizi
-sul server → dashboard*. La funzione è attiva di default: installare i microservizi prima di collegare i questionari
+Ordine non negoziabile: *microservizi (immagini) → dati sul server (profilo e questionari) → microservizi sul server →
+dashboard*. La funzione è attiva di default: installare i microservizi prima di collegare i questionari
 blocca il salvataggio delle SAE.
 
 == Fase 0 — Prima di cominciare
@@ -37,22 +37,19 @@ feature: per ogni nuovo giro di rilascio vanno aumentate prima del push.
 |===
 |Repository |Versione
 
-|`irccs-common` |27.3.0
-|`studio-clinico` |27.4.0
-|`anagrafica-pazienti` |27.4.0
-|dashboard |3.7.0
+|`irccs-common` |invariata
+|`studio-clinico` |27.5.0
+|`anagrafica-pazienti` |da alzare (cambia: controller tolti)
+|dashboard |3.8.0
 |===
 
 === 1.3 Unire, in quest'ordine
 
-. `irccs-common`: PR e merge su develop. La libreria arriva su Nexus *solo da develop o da tag*. Attendere la build
-  verde.
-. `studio-clinico` e `anagrafica-pazienti`: rilanciare la build (fallisce finché la libreria 27.3.0 non è su Nexus),
-  poi PR e merge.
+. `studio-clinico` e `anagrafica-pazienti`: PR e merge (nessuna dipendenza da una nuova libreria).
 . Dashboard: PR e merge. Il `.env` usato per la build non deve puntare a un altro ambiente.
 . `irccs-docker`: PR e merge.
 
-Se Jenkins non parte da solo, lanciare le build a mano. Verificare su Nexus le quattro versioni.
+Se Jenkins non parte da solo, lanciare le build a mano. Verificare su Nexus le tre versioni.
 
 [WARNING]
 ====
@@ -113,7 +110,7 @@ Nel `.env` del server:
 
 [source,properties]
 ----
-IRCCS_STUDIO_CLINICO_VERSION=27.4.0
+IRCCS_STUDIO_CLINICO_VERSION=27.5.0
 IRCCS_ANAGRAFICA_VERSION=27.4.0
 SAE_ADVERSE_EVENT_ENABLED=true
 SAE_ADVERSE_EVENT_RECONCILE=report
@@ -128,7 +125,7 @@ docker logs --since 3m irccs-studio-clinico 2>&1 | grep -c '"level":"ERROR"'
 
 === 2.4 Dashboard
 
-Nel `.env` impostare `IRCCS_HTTPD_VERSION=3.7.0` e `IRCCS_HTTPD_BRANCH`: l'immagine è
+Nel `.env` impostare `IRCCS_HTTPD_VERSION=3.8.0` e `IRCCS_HTTPD_BRANCH`: l'immagine è
 `irccs-httpd-dashboard/<branch>:<versione>` (default `develop`; per una build da tag il branch è il nome del tag).
 Controllare su Nexus il percorso pubblicato. Poi:
 
@@ -164,10 +161,8 @@ docker logs irccs-studio-clinico 2>&1 | grep SAE-ADVERSE-EVENT-DIVERGENCE | tail
 ----
 
 Per non aspettare, aggiungere al `.env` `IRCCS_SAE_ADVERSE_EVENT_RECONCILE_CRON=0 0/5 * * * ?`, ricreare
-studio-clinico, leggere il log e *togliere la riga*.
-
-Valutare *mancanti* e *non generabili*. Con il via libera: `SAE_ADVERSE_EVENT_RECONCILE=apply`, ricreare
-studio-clinico, attendere un giro, controllare il log e riportare a `report`.
+studio-clinico, leggere il log e *togliere la riga*. Il controllo con `report` segnala soltanto. Per correggere: `SAE_ADVERSE_EVENT_RECONCILE=apply` nel `.env`, ricreare
+studio-clinico, attendere un giro, controllare il log e riportare a `report`. Per la cadenza definitiva (es. mensile, il giorno 1 alle 03:15: `0 15 3 1 * ?`) impostare la stessa variabile e ricreare il servizio.
 
 == Fase 3 — Produzione
 

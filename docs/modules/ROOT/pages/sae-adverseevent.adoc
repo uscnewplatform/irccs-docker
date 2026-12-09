@@ -96,15 +96,21 @@ lo ignora. Il validatore ufficiale HL7 non è stato ancora eseguito.
 |Repository |Contenuto
 
 |`irccs-common`
-|`SaeAdverseEventMapper`, `SaeAdverseEventService`, `SaeAdverseEventFhirGateway`, `SaeStudyResolver`,
-`AdverseEventFlow`; modifiche a `QuestionnaireResponseFlow`, `FhirInterceptor`; `FhirClient.findById`.
+|Nessuna modifica: la logica SAE non sta nella libreria condivisa.
 
 |`irccs-microservice-studio-clinico`
-|Allineamento per il link pubblico (`PatientQuestionnaireResponseController`), `SaeAdverseEvents`,
-`SaeAdverseEventReconcileScheduler`.
+|Package `org.quarkus.sae` (`SaeAdverseEventMapper`, `SaeAdverseEventService`, `SaeAdverseEventFhirGateway`,
+`SaeStudyResolver`); chiamate in creazione, modifica e cancellazione nel controller delle compilazioni
+(`QuestionnaireResponseController`) e nel link pubblico (`PatientQuestionnaireResponseController`); `SaeAdverseEvents`,
+`SaeAdverseEventReconcileScheduler`; `AdverseEventController` (espone `/AdverseEvent`, prima in `anagrafica-pazienti`) e
+`SaeAdverseEventGuard`, filtro che rifiuta (403) modifica e cancellazione degli eventi `sae-*`; il controllo "studio
+ACTIVE" in `ResearchSubjectController`.
 
 |`irccs-microservice-anagrafica-pazienti`
-|Nessun sorgente: va ricostruito con la nuova libreria (espone `/AdverseEvent`).
+|Tolti `AdverseEventController` e i controller non instradati (`QuestionnaireResponse`, `ResearchSubject`).
+
+|`irccs-docker` / `pascale-local` (`httpd`)
+|`/AdverseEvent` instradato a `studio-clinico` (prima `anagrafica-pazienti`).
 
 |`irccs-react-dashboard`
 |Collegamento dei campi nel designer, messaggi di rifiuto (it/en), testi `saeAe`.
@@ -124,11 +130,12 @@ lo ignora. Il validatore ufficiale HL7 non è stato ancora eseguito.
 |`false` spegne la creazione degli eventi (le SAE si salvano come prima). La sola lettura di `sae-*` resta.
 
 |`SAE_ADVERSE_EVENT_RECONCILE` |`report`
-|Controllo notturno di studio-clinico: `report` solo log, `apply` crea, aggiorna e rimuove eventi (mai le
-compilazioni), `off` spento.
+|Controllo di studio-clinico: `report` segnala nel log le divergenze (marcatore `SAE-ADVERSE-EVENT-DIVERGENCE`) senza
+correggere nulla; `apply` crea, aggiorna e rimuove gli AdverseEvent (mai le compilazioni); `off` spento.
 
 |`IRCCS_SAE_ADVERSE_EVENT_RECONCILE_CRON` |`0 15 3 * * ?`
-|Orario del controllo.
+|Quando gira il controllo (cron Quartz). Default ogni notte alle 03:15; mensile, il giorno 1 alle 03:15: `0 15 3 1 * ?`.
+La modifica vale dal riavvio del servizio.
 |===
 
 == Controllo notturno
@@ -147,18 +154,26 @@ servizio.
 
 == Verifiche eseguite (pascale-local)
 
-* Test automatici: libreria 350 e dashboard 915 passati; `studio-clinico` 374 su 375 (un test di integrazione non
-  trova Docker). Dopo quel giro è cambiata solo la libreria.
+* Test automatici: dashboard 1397 passati; `studio-clinico` 1180 test senza fallimenti (31 classi richiedono Docker e non
+  sono state eseguite); `anagrafica-pazienti` 34 passati.
+* Regressioni sulle CRF non SAE, su HAPI locale e senza scritture: 989 compilazioni di 1225 questionari non SAE
+  provate (creazione, modifica, cancellazione), nessuna coinvolta dall'AdverseEvent e nessun errore.
 * Su HAPI locale: rifiuti 422, creazione, modifica, cancellazione, sola lettura 403, rilevamento di mancanti e
   superati, audit senza letture fallite.
 * Da dashboard: salvataggio reale di una SAE.
 
-*Non ancora provati:* da dashboard rifiuto, nesso e cancellazione; cancellazione massiva e `apply` su server reale;
+*Non ancora provati:* da dashboard rifiuto, nesso e cancellazione; cancellazione massiva con un utente non superadmin;
 validatore ufficiale HL7; test E2E `setup/dev/e2e_sae_adverseevent.py`.
 
 == Limiti e punti aperti
 
 * Il blocco fra salvataggi concorrenti vale per singola istanza del servizio; fra repliche resta il controllo notturno.
+* La cancellazione massiva dei non superadmin non passa dal controller di `studio-clinico`: gli eventi li toglie un
+  filtro di richiesta (`SaeBulkDeleteCleanup`). Se la pulizia fallisce resta il marcatore di divergenza nel log.
+* Il controllo SAE/AdverseEvent con `report` (default) segnala soltanto: le SAE precedenti alla funzione non hanno
+  l'evento finche' non si passa ad `apply`.
+* Le CRF non SAE pagano una lettura del questionario a ogni salvataggio, e in cancellazione una lettura della
+  compilazione e una ricerca dell'evento.
 * Cancellare dal server il Practitioner che ha registrato un evento viene rifiutato con 409 (integrità referenziale);
   lo stesso è atteso per paziente e studio citati.
 * Per un export verso terzi (farmacovigilanza) mancano: stato della SAE nell'evento (le bozze generano eventi come le
