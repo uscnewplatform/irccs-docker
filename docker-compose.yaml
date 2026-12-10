@@ -141,6 +141,25 @@ services:
     restart: always
     logging: *default-logging
 
+  irccs-microservice-regolatorio:
+    image: nexus.infocube.it/org.quarkus/irccs-microservice-regolatorio:${IRCCS_REGOLATORIO_VERSION}
+    container_name: irccs-regolatorio
+    mem_limit: ${MEM_LIMIT_REGOLATORIO:-1g}
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:G1PeriodicGCInterval=300000
+    volumes:
+      - ./microservice-config:/deployments/config
+    env_file:
+      - .env
+      - regolatorio.env
+    networks:
+      - irccs
+    depends_on:
+      irccs-keycloak:
+        condition: service_healthy
+    restart: always
+    logging: *default-logging
+
   irccs-microservice-anagrafica-pazienti:
     image: nexus.infocube.it/org.quarkus/irccs-microservice-anagrafica-pazienti:${IRCCS_ANAGRAFICA_VERSION}
     container_name: irccs-anagrafica-pazienti
@@ -290,11 +309,16 @@ services:
       # hapiproject/hapi (LOADER_PATH come env NON basta). Il jar e' un artefatto buildato
       # da irccs-common/hapi-audit-interceptor, committato qui come i provider Keycloak.
       - ./hapi-fhir-config/interceptors/audit-partition-interceptor.jar:/app/extra-classes/audit-partition-interceptor.jar
+      # Flusso regolatorio: nasconde le risorse etichettate "regulatory" a chi non presenta la chiave
+      # (header X-Irccs-Regulatory-Key). Jar buildato da irccs-common/hapi-regulatory-interceptor.
+      - ./hapi-fhir-config/interceptors/regulatory-interceptor.jar:/app/extra-classes/regulatory-interceptor.jar:ro
     environment:
       SPRING_CONFIG_LOCATION: '/home/application.yaml'
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:G1PeriodicGCInterval=300000
     env_file:
       - .env
+      # IRCCS_REGULATORY_KEY: solo HAPI clinico e microservizio regolatorio, mai nel .env comune
+      - regolatorio.env
     networks:
       - irccs
 

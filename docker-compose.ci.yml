@@ -47,6 +47,9 @@ services:
   irccs-microservice-patient-interview:
     container_name: !reset null
     networks: { irccs: { aliases: [irccs-patient-interview] } }
+  irccs-microservice-regolatorio:
+    container_name: !reset null
+    networks: { irccs: { aliases: [irccs-regolatorio] } }
   cache:
     container_name: !reset null
     ports: !reset []
