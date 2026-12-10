@@ -1,0 +1,251 @@
+= Richiesta farmaco sperimentale
+:description: Funzione "Gestione farmaco": ruoli, configurazione, flusso degli stati, modello FHIR, controlli del backend e impostazioni di infrastruttura.
+:toc: macro
+
+toc::[]
+
+La sezione *Richiesta farmaco* permette a un centro partecipante di chiedere il farmaco sperimentale al centro
+coordinatore (sponsor dello studio), e al coordinatore di ordinarlo, spedirlo e seguirne la consegna. Un centro deve
+aver ricevuto il farmaco prima di arruolare, quindi la richiesta è possibile anche per centri non ancora abilitati ad
+arruolare: l'accesso passa da una capability di gruppo e non da una voce di menu, e non richiede alcun permesso sui
+pazienti.
+
+== Accesso: la capability di gruppo
+
+Esiste una sola capability, `internal:manage:drug-supply` («Gestione farmaco sperimentale»). Chi appartiene a un gruppo
+che la possiede vede il pulsante *Richiesta farmaco* nella card dello studio e accede alla sezione.
+
+Si assegna da *Gruppi utenti*, nella casella *Può gestire le richieste di farmaco sperimentale*. Il ruolo Keycloak si
+crea da solo la prima volta che la casella viene spuntata. Spuntandola si concede anche la lettura delle Medication
+(`medication:read`), necessaria per scegliere il farmaco dal catalogo; la lettura si può togliere a mano dalla tabella
+dei permessi del gruppo.
+
+IMPORTANT: la capability non basta per scrivere. Le richieste passano dalle CRUD FHIR, quindi il gruppo deve avere anche
+i permessi sulle risorse coinvolte: `task`, `supplyrequest`, `supplydelivery`, `provenance` (lettura, creazione,
+modifica), oltre alla lettura di `practitioner`, `researchstudy` e `organization`.
+
+=== Ruolo su una richiesta
+
+La capability non decide il ruolo sulla singola richiesta. Il ruolo dipende dallo studio e dal *centro del gruppo
+attivo* (contesto di lavoro scelto dall'utente): la dashboard lo calcola per mostrare le azioni e il backend lo
+ricontrolla sulle righe e sulle consegne (vedi <<backend>>).
+
+[cols="1,2,3"]
+|===
+| Ruolo | Quando | Può fare
+
+| Coordinatore
+| Il centro del gruppo attivo è lo *sponsor dello studio* (`ResearchStudy.sponsor`)
+| Vede tutte le richieste dello studio; le *ordina*, le *spedisce*, le *annulla* (prima della consegna) e le *riapre*.
+  *Non può fare richieste* per i propri studi.
+
+| Centro richiedente
+| Il centro del gruppo attivo è quello che ha fatto la richiesta, e non è lo sponsor
+| Vede solo le proprie richieste; le *crea* (anche con _Ripeti richiesta_) e *conferma la ricezione*. Nient'altro.
+|===
+
+Le richieste fatte in passato da un centro sponsor restano visibili; su quelle lo sponsor è anche centro richiedente e
+può confermarne la ricezione.
+
+=== Visibilità
+
+La visibilità delle risorse la decide `@SyncAuthFlow`: un centro vede quelle create con i `group_ids` del proprio gruppo
+(`X-Create-Scope`). Inoltre un permesso live in `LiveStudyVisibility` (`irccs-common`), valido in lettura e in
+scrittura, concede:
+
+* allo *sponsor dello studio* tutte le risorse delle richieste dello studio, anche quelle degli altri centri;
+* al *centro richiedente* tutte le risorse dei propri ordini, comprese spedizioni e storia scritte dal coordinatore.
+
+Perché basti una ricerca per tipo, ogni risorsa porta studio e centro dove `Flow` li cerca:
+
+[cols="1,2,2"]
+|===
+| Risorsa | Studio (sponsor) | Centro richiedente
+
+| `Task` (ordine)
+| identificativo `.../drug-supply/order/<studio>`
+| `requester` = `Organization/<centro>`
+
+| `SupplyRequest`
+| identificativo `.../drug-supply/request-of-order/<studio>`, valore l'id dell'ordine
+| `requester` = `Organization/<centro>`
+
+| `SupplyDelivery`
+| identificativo `.../drug-supply/delivery-of-order/<studio>`, valore l'id dell'ordine
+| identificativo `.../drug-supply/delivery-center/<centro>`
+
+| `Provenance`
+| `target` = `ResearchStudy/<studio>`
+| `target` = `Organization/<centro>`
+|===
+
+I prefissi sono in `DrugSupplyConst` (`irccs-common`) e in `drugSupplyFhirApi.ts` (dashboard): vanno tenuti allineati.
+
+=== Centro non ancora abilitato ad arruolare
+
+Basta associare allo studio un gruppo del centro con la capability di gestione farmaco, i permessi sulle risorse della
+richiesta e nessun permesso sui pazienti. Quando il centro viene abilitato, le sue richieste restano.
+
+== Configurare i farmaci richiedibili
+
+I farmaci vengono dal *catalogo condiviso delle Medication*, uguale per tutti gli studi. Le Medication sono esenti dai
+`group_ids`: le leggono tutti e si creano anche senza gruppo di lavoro, ma servono i ruoli `medication:*`.
+
+* Il back office *Farmaci* (menu *Farmaci*, permesso `internal:ui:farmaci`) mostra un ingrediente per riga. La casella
+  *Da richiedere* attiva o disattiva (`ingredient.isActive`) la richiesta di quel farmaco, per tutti gli studi.
+  I permessi `medication:create` e `medication:update` servono per aggiungere o modificare un farmaco del catalogo.
+* Nel designer dello studio, la terapia ha un titolo libero e una *selezione multipla di farmaci del catalogo*
+  (almeno uno è obbligatorio).
+
+== Flusso della richiesta
+
+[source]
+----
+Richiesta --> Ordinata --> Spedita --> Consegnata
+    |            |            |
+    +------------+------------+--> Annullata --> (riapertura) --> Richiesta
+----
+
+[cols="2,2,3"]
+|===
+| Passaggio | Chi | Dati
+
+| Nuova richiesta
+| Centro richiedente
+| Farmaci e numero di confezioni, giacenza al centro, pazienti in trattamento, data di consegna desiderata, richiedente,
+  direttore della farmacia e responsabile della ricezione (scelti tra i Practitioner attivi del centro), dati della
+  farmacia. Prima dell'invio compare un riepilogo da confermare.
+
+| Ordina
+| Coordinatore
+| Distributore e data dell'ordine
+
+| Spedisci
+| Coordinatore
+| Data di spedizione e confezioni spedite per ogni farmaco
+
+| Conferma ricezione
+| Centro richiedente
+| Data, nome di chi riceve, lotti con scadenza e quantità, note
+
+| Annulla
+| Coordinatore, prima della consegna
+| Motivo obbligatorio
+
+| Riapri
+| Coordinatore, su una richiesta annullata
+| Nessuno; la richiesta torna in stato *Richiesta* e riparte dall'ordine. Ordine e spedizione registrati prima
+  dell'annullamento non valgono più.
+|===
+
+Regole del flusso:
+
+* Nessun salto di stato; una richiesta *consegnata* non cambia più.
+* Una richiesta inviata *non si corregge*: si può solo annullare e, se serve, riaprire. Il centro può anche usare
+  *Ripeti richiesta*, che apre una nuova richiesta già compilata con i dati di quella esistente.
+* Prima di scrivere un passaggio la dashboard rilegge l'ordine e confronta la versione (`meta.versionId`): se due utenti
+  agiscono insieme, il secondo riceve un conflitto e deve ricaricare.
+* Le richieste già *rifiutate* in passato restano visibili e il coordinatore può riaprirle; il rifiuto non esiste più
+  come azione.
+
+Nell'elenco il filtro *In attesa di me* mostra le richieste che richiedono un'azione dell'utente (il coordinatore per
+quelle da ordinare e da spedire, il centro per quelle spedite) e un pallino con il numero compare sul pulsante nella card
+dello studio. Il PDF della richiesta è disponibile in ogni stato.
+
+== Avvisi email
+
+Al momento *non partono email*: con il backend ridotto alle CRUD FHIR non c'è un punto da cui farle partire. Per
+riattivarle serve un trigger, per esempio una `Subscription` HAPI verso un endpoint che invii il messaggio con i3-mail.
+
+== Modello dati FHIR
+
+Una richiesta è un ordine con una o più righe, una per farmaco:
+
+[cols="1,3"]
+|===
+| Risorsa | Contenuto
+
+| `Task` (`drug-supply-order`)
+| L'ordine: stato (`status` e `businessStatus`), identificativo progressivo per studio, centro richiedente, studio,
+  dati dei passaggi, gruppi di visibilità (`group_ids`)
+
+| `SupplyRequest`
+| Una per farmaco: quantità, giacenza, pazienti in trattamento, data desiderata, e la "fotografia" di centro, farmacia e
+  sede di consegna come risorse contenute
+
+| `SupplyDelivery`
+| Una spedizione per riga e un record per ogni lotto ricevuto (`partOf` la spedizione, con il lotto in una `Medication`
+  contenuta)
+
+| `Provenance`
+| Chi ha fatto cosa e quando, con la nota o il motivo
+|===
+
+La dashboard scrive prima le righe e le consegne, poi il `Task` con il nuovo stato, infine la `Provenance`.
+
+[[backend]]
+== Cosa controlla il backend
+
+Il backend (`irccs-studio-clinico`) non ha endpoint dedicati: espone le CRUD FHIR standard di `Task`, `SupplyRequest`,
+`SupplyDelivery`, `Provenance` e `Medication`. La traduzione tra il modulo e le risorse sta nella dashboard
+(`drugSupplyFhirApi.ts`).
+
+=== Enforcer su righe e consegne
+
+`SupplyRequestController` e `SupplyDeliveryController` ridefiniscono `create` e `update`: dopo i controlli di
+`@SyncAuthFlow` e prima di salvare, `DrugSupplyEnforcer` verifica che la risorsa sia coerente con l'ordine e con il
+ruolo di chi scrive.
+
+* *Contesto di lavoro obbligatorio*: senza un `X-Context-Token` valido la scrittura è rifiutata (403). Il centro di chi
+  scrive è quello del context token, che deve appartenere allo stesso utente del JWT (`sub`).
+* *Legame*: la risorsa deve riferirsi a un ordine `drug-supply-order` esistente dello stesso studio.
+* *Ruolo*: righe e ricezione solo dal centro richiedente; spedizione, annullo e riapertura solo dal coordinatore; lo
+  sponsor non può creare righe per i propri studi.
+* *Stato dell'ordine*: righe nuove solo su ordini *Richiesta*; spedizioni solo su ordini *Ordinata*; lotti ricevuti solo
+  su ordini *Spedita*; annullo prima della consegna; riapertura solo su ordini annullati o rifiutati.
+* *Contenuto*: farmaco del catalogo, richiedibile e non già presente nell'ordine; quantità valide; fotografia di centro e
+  farmacia completa; una sola spedizione per riga; lotti con numero e scadenza. Dopo la creazione righe e consegne sono
+  *immutabili*: si può cambiare solo lo stato, secondo i passaggi del flusso.
+
+Le letture necessarie ai controlli (ordine, studio, righe, consegne, catalogo) usano l'identità di servizio.
+
+Gli errori tornano come `OperationOutcome` con la chiave del problema in `issue.details.text`:
+
+[cols="1,2,2"]
+|===
+| HTTP | Significato | Esempi
+
+| 403
+| contesto mancante o ruolo non consentito
+| `drugSupply.context`, `drugSupply.role`, `drugSupply.sponsorCannotRequest`
+
+| 409
+| passaggio non consentito nello stato attuale dell'ordine
+| `drugSupply.state`
+
+| 422
+| risorsa non valida o modifica di un campo immutabile
+| `drugSupply.link`, `drugSupply.immutable`, `drugSupply.field.duplicateDrug`, `drugSupply.field.batches`
+
+| 404
+| risorsa da aggiornare inesistente
+| `drugSupply.notFound`
+|===
+
+=== Cosa non è controllato
+
+* Il `Task` dell'ordine: creazione, cambi di stato (incluso l'ordine al distributore, che scrive solo il `Task`) e numero
+  progressivo sono decisi dalla dashboard. Due richieste contemporanee dello stesso studio possono avere lo stesso numero.
+* La cancellazione di `SupplyDelivery` e `SupplyRequest` (la riapertura elimina le spedizioni abbandonate).
+* La `Provenance`, oltre alla visibilità.
+* L'atomicità: le scritture sono una per risorsa, senza transazione e senza `If-Match` sul server.
+
+== Infrastruttura
+
+* `httpd` (`httpd-config/irccs.conf`): instrada `/SupplyRequest`, `/SupplyDelivery`, `/Provenance`, `/Task` e `/Medication`
+  verso `irccs-studio-clinico:8080/fhir/<Risorsa>`. Senza queste righe le chiamate del frontend non raggiungono il servizio.
+  Lo stesso instradamento serve sullo staging usato dalla build di sviluppo.
+* Policy enforcer: le risorse sono coperte dai ruoli Keycloak delle risorse FHIR (`supplyrequest:*`, `supplydelivery:*`,
+  `provenance:*`, `task:*`, `medication:*`), che vanno presenti nel realm e assegnati ai gruppi.
+* Versioni minime: `irccs-common` 27.2.2 (permesso live, context token legato al JWT), `irccs-microservice-auth` 27.2.2
+  (emette il context token con `sub`), `irccs-studio-clinico` con l'enforcer.
