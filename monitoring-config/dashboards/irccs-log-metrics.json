@@ -50,7 +50,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (container_name) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json | level=~\"ERROR|SEVERE|FATAL\" [$__interval]))",
+          "expr": "sum by (container_name) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json | level=~\"ERROR|SEVERE|FATAL\" [$__interval]))",
           "legendFormat": "{{container_name}}",
           "refId": "A"
         }
