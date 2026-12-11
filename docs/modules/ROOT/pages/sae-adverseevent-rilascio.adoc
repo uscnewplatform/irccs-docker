@@ -1,7 +1,7 @@
 = SAE → AdverseEvent: rilascio in staging e produzione
 :toc:
 
-Funzione descritta in xref:sae-adverseevent.adoc[SAE → AdverseEvent]. Stato al 2026-12-09: la logica SAE sta in `studio-clinico`, non più nella libreria (`irccs-common` non cambia); in locale e non ancora committata; niente su staging.
+Funzione descritta in xref:sae-adverseevent.adoc[SAE → AdverseEvent]. Stato al 2026-12-09: la logica SAE sta in `studio-clinico`, non più nella libreria (`irccs-common` non cambia). Rami fusi in develop; installato su staging (profilo, questionari, `studio-clinico` 27.5.0, `anagrafica-pazienti` 27.4.0, dashboard 3.8.0), collaudo con utente ancora da fare.
 
 Ordine non negoziabile: *microservizi (immagini) → dati sul server (profilo e questionari) → microservizi sul server →
 dashboard*. La funzione è attiva di default: installare i microservizi prima di collegare i questionari
@@ -124,6 +124,8 @@ docker logs --since 3m irccs-studio-clinico 2>&1 | grep -c '"level":"ERROR"'
 ----
 
 === 2.4 Dashboard
+
+*La rotta `/AdverseEvent` va a `studio-clinico`.* Sul server il repository può avere modifiche locali e non essere aggiornabile con `git pull`: in tal caso cambiare a mano in `httpd-config/irccs.conf` le due righe `ProxyPass`/`ProxyPassReverse /AdverseEvent` da `http://irccs-anagrafica-pazienti:8080/...` a `http://irccs-studio-clinico:8080/...` (tenere prima una copia del file). Il container del proxy si ricrea con il passo seguente.
 
 Nel `.env` impostare `IRCCS_HTTPD_VERSION=3.8.0` e `IRCCS_HTTPD_BRANCH`: l'immagine è
 `irccs-httpd-dashboard/<branch>:<versione>` (default `develop`; per una build da tag il branch è il nome del tag).

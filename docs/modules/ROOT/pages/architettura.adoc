@@ -30,6 +30,7 @@
 | `irccs-microservice-auth` | interno | Autenticazione, utenti, gruppi
 | `irccs-microservice-anagrafica-pazienti` | interno | Pazienti e risorse correlate
 | `irccs-microservice-studio-clinico` | interno | Studi clinici, CRF
+| `irccs-microservice-analytics` | interno | Analisi Dati (report `/explore`)
 | `irccs-microservice-centro-ricerca` | interno | Centri ricerca, organizzazioni
 | `irccs-microservice-practitioner` | interno | Operatori sanitari
 | `irccs-microservice-notification` | interno | OTP, notifiche email, export Excel
@@ -48,6 +49,7 @@
 /fhir/auth/            → irccs-microservice-auth
 /fhir/Patient/         → irccs-microservice-anagrafica-pazienti
 /fhir/ResearchStudy/   → irccs-microservice-studio-clinico
+/explore/               → irccs-microservice-analytics
 /fhir/Organization/    → irccs-microservice-centro-ricerca
 /fhir/Practitioner/    → irccs-microservice-practitioner
 /api/service/          → irccs-microservice-notification
