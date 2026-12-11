@@ -84,8 +84,8 @@ graph TD
 
 | Nome Repository | Scopo e Responsabilità |
 |---|---|
-| **irccs-microservice-anagrafica-paziente** | Gestione demografica clinica. Interfaccia logiche complesse rispetto a `Patient`, `Observation`, `AdverseEvent`, `Consent`. |
-| **irccs-microservice-studio-clinico** | Cuore del Trial Management. Gestisce le dinamiche tra `ResearchStudy`, refertazione tramite CRF (`Questionnaire`/`QuestionnaireResponse`), `CarePlan`, `Procedure`, ecc. |
+| **irccs-microservice-anagrafica-paziente** | Gestione demografica clinica. Interfaccia logiche complesse rispetto a `Patient`, `Observation`, `Consent`. |
+| **irccs-microservice-studio-clinico** | Cuore del Trial Management. Gestisce le dinamiche tra `ResearchStudy`, refertazione tramite CRF (`Questionnaire`/`QuestionnaireResponse`), `CarePlan`, `Procedure`, `AdverseEvent` (generati dalle SAE), ecc. |
 | **irccs-microservice-centro-ricerca** | Gestione delle identità relative alle aziende. Si relaziona con entità FHIR `Organization`, `HealthcareService`, `Group`. |
 | **irccs-microservice-practitioner** | Gestione del personale medico curante o ricercativo associato allo studio (`Practitioner`, `PractitionerRole`). |
 | **irccs-microservice-clinical-reasoning** | Motore per modelli di regole e decisione (`Library`, `Encounter`). |

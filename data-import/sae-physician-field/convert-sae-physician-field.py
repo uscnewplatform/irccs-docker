@@ -47,9 +47,15 @@ def main():
     ap.add_argument("--fhir-url", required=True)
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args()
-    bundle = fetch(f"{args.fhir_url}/Questionnaire?_count=500")
+    entries, offset = [], 0
+    while True:  # tutte le pagine, lette prima di scrivere (il server limita _count)
+        page = fetch(f"{args.fhir_url}/Questionnaire?_sort=_id&_count=200&_offset={offset}").get("entry", [])
+        if not page:
+            break
+        entries += page
+        offset += len(page)
     total = 0
-    for entry in bundle.get("entry", []):
+    for entry in entries:
         q = entry["resource"]
         if not is_sae(q):
             continue

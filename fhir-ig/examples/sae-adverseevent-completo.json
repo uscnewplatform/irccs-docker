@@ -1,0 +1,145 @@
+{
+  "resourceType": "AdverseEvent",
+  "id": "sae-123",
+  "meta": {
+    "profile": [ "http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-adverseevent" ]
+  },
+  "contained": [ {
+    "resourceType": "MedicationStatement",
+    "id": "drug-tremelimumab",
+    "meta": {
+      "profile": [ "http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-drug" ]
+    },
+    "status": "unknown",
+    "medicationCodeableConcept": {
+      "coding": [ {
+        "system": "https://irccs-pascale.it/fhir/CodeSystem/ecrf-option",
+        "code": "tremelimumab",
+        "display": "tremelimumab"
+      } ]
+    },
+    "subject": {
+      "reference": "Patient/7"
+    }
+  }, {
+    "resourceType": "MedicationStatement",
+    "id": "drug-durvalumab",
+    "meta": {
+      "profile": [ "http://irccs.pascale.napoli.it/fhir/StructureDefinition/pascale-sae-drug" ]
+    },
+    "status": "unknown",
+    "medicationCodeableConcept": {
+      "coding": [ {
+        "system": "https://irccs-pascale.it/fhir/CodeSystem/ecrf-option",
+        "code": "durvalumab",
+        "display": "durvalumab"
+      } ]
+    },
+    "subject": {
+      "reference": "Patient/7"
+    },
+    "effectivePeriod": {
+      "start": "2026-10-01",
+      "end": "2026-10-20"
+    }
+  } ],
+  "extension": [ {
+    "url": "http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-description",
+    "valueString": "testo"
+  }, {
+    "url": "http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-outcome-date",
+    "valueDate": "2026-10-25"
+  }, {
+    "url": "http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-careplan",
+    "valueReference": {
+      "reference": "CarePlan/55"
+    }
+  }, {
+    "url": "http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-source-response",
+    "valueReference": {
+      "reference": "QuestionnaireResponse/123"
+    }
+  } ],
+  "actuality": "actual",
+  "category": [ {
+    "text": "Blood and lymphatic system disorders"
+  } ],
+  "event": {
+    "coding": [ {
+      "system": "https://ncicb.nci.nih.gov/xml/owl/EVS/ctcae-v6",
+      "code": "10002272",
+      "display": "Anemia"
+    } ]
+  },
+  "subject": {
+    "reference": "Patient/7"
+  },
+  "date": "2026-10-02",
+  "recordedDate": "2026-10-02T10:00:00Z",
+  "seriousness": {
+    "coding": [ {
+      "system": "http://terminology.hl7.org/CodeSystem/adverse-event-seriousness",
+      "code": "Serious",
+      "display": "Serious"
+    }, {
+      "system": "https://irccs-pascale.it/fhir/CodeSystem/ecrf-option",
+      "code": "ricovero",
+      "display": "ricovero"
+    } ],
+    "text": "altro"
+  },
+  "severity": {
+    "coding": [ {
+      "system": "http://terminology.hl7.org/CodeSystem/adverse-event-severity",
+      "code": "severe",
+      "display": "Severe"
+    }, {
+      "system": "http://irccs.pascale.napoli.it/fhir/CodeSystem/ctcae-grade",
+      "code": "3",
+      "display": "Grado 3"
+    } ],
+    "text": "Grade 3"
+  },
+  "outcome": {
+    "coding": [ {
+      "system": "http://terminology.hl7.org/CodeSystem/adverse-event-outcome",
+      "code": "resolved"
+    } ]
+  },
+  "recorder": {
+    "reference": "Practitioner/5"
+  },
+  "contributor": [ {
+    "reference": "Practitioner/9"
+  } ],
+  "suspectEntity": [ {
+    "instance": {
+      "reference": "#drug-tremelimumab"
+    }
+  }, {
+    "extension": [ {
+      "url": "http://irccs.pascale.napoli.it/fhir/StructureDefinition/sae-drug-action",
+      "valueCodeableConcept": {
+        "coding": [ {
+          "system": "https://irccs-pascale.it/fhir/CodeSystem/ecrf-option",
+          "code": "sospeso",
+          "display": "sospeso"
+        } ]
+      }
+    } ],
+    "instance": {
+      "reference": "#drug-durvalumab"
+    },
+    "causality": [ {
+      "assessment": {
+        "coding": [ {
+          "system": "http://terminology.hl7.org/CodeSystem/adverse-event-causality-assess",
+          "code": "Possible"
+        } ]
+      }
+    } ]
+  } ],
+  "study": [ {
+    "reference": "ResearchStudy/3"
+  } ]
+}

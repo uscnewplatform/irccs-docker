@@ -515,3 +515,52 @@ EOF
 curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
       -H "Content-Type: application/json" \
       -d "$JSON_BODY"
+
+# ── Stratification (minimizzazione) ─────────────────────────────────────────
+# Usati da POST Library/{id}/$stratification (microservizio clinical-reasoning), che conta
+# senza scaricare risorse: Task?randomized-group=..., Observation?strat-answer:exact=...
+# Per i dati gia' esistenti: reindex una-tantum di Task e Observation
+#   POST /fhir/$reindex  {url: "Task?"}, {url: "Observation?"}
+
+# Gruppo in cui un paziente e' stato RANDOMIZZATO: solo i Task il cui input e' "random"
+# (un Task "choice" verso lo stesso Group non conta). Una sola condizione sullo stesso Task,
+# cosi' _has:Task:patient:randomized-group=Group/x non mescola Task diversi.
+JSON_BODY=$(cat <<EOF
+{
+  "resourceType": "SearchParameter",
+  "url": "http://irccs.pascale.it/SearchParameter/Task-randomized-group",
+  "name": "randomized-group",
+  "status": "active",
+  "description": "Group in cui il paziente e' stato randomizzato (Task con input random)",
+  "code": "randomized-group",
+  "base": ["Task"],
+  "type": "reference",
+  "target": ["Group"],
+  "expression": "Task.where(input.where(value.ofType(string) = 'random').exists()).output.value.ofType(Reference)"
+}
+EOF
+)
+curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
+      -H "Content-Type: application/json" \
+      -d "$JSON_BODY"
+
+# Risposta di stratificazione: PRIMO coding di code + PRIMO coding di value, come
+# <system>|<code>|<system>|<code> (system vuoto se assente). Ricerca sempre con :exact.
+# Il display non conta: una rietichettatura non cambia i conteggi.
+JSON_BODY=$(cat <<EOF
+{
+  "resourceType": "SearchParameter",
+  "url": "http://irccs.pascale.it/SearchParameter/Observation-strat-answer",
+  "name": "strat-answer",
+  "status": "active",
+  "description": "Risposta di stratificazione: primo coding di code e di value",
+  "code": "strat-answer",
+  "base": ["Observation"],
+  "type": "string",
+  "expression": "Observation.code.coding.first().system & '|' & Observation.code.coding.first().code & '|' & Observation.value.ofType(CodeableConcept).coding.first().system & '|' & Observation.value.ofType(CodeableConcept).coding.first().code"
+}
+EOF
+)
+curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
+      -H "Content-Type: application/json" \
+      -d "$JSON_BODY"

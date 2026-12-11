@@ -584,7 +584,8 @@
             "internal:ui:libraries",
             "internal:ui:patients",
             "internal:ui:authorization",
-            "internal:ui:studydesigner"
+            "internal:ui:studydesigner",
+            "internal:ui:analisidati"
           ]
         },
         "clientRole": false,
@@ -685,6 +686,24 @@
         "id": "36c752c2-dded-47b0-a242-efd47baca96a",
         "name": "internal:ui:studydesigner",
         "description": "",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
+        "attributes": {}
+      },
+      {
+        "id": "952f6e8d-a0f4-4d33-8510-5ac1fae04c13",
+        "name": "internal:ui:analisidati",
+        "description": "Voce di menu Analisi Dati: consultazione ed esecuzione dei report",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
+        "attributes": {}
+      },
+      {
+        "id": "1ef56313-9852-4599-9380-d2070333f981",
+        "name": "internal:author:report",
+        "description": "Puo' creare, modificare, condividere ed eliminare i report condivisi di Analisi Dati",
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
@@ -6113,7 +6132,8 @@
             "displayName": "Evaluate Library",
             "attributes": {},
             "uris": [
-              "/fhir/Library/{id}/$evaluate"
+              "/fhir/Library/{id}/$evaluate",
+              "/fhir/Library/{id}/$stratification"
             ],
             "scopes": [
               {
@@ -6834,6 +6854,72 @@
             "scopes": [
               {
                 "name": "GET"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
+            "name": "Dicom Upload Resource",
+            "type": "ImagingStudy",
+            "ownerManagedAccess": false,
+            "displayName": "Dicom Upload Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/dicom/upload/chunk"
+            ],
+            "scopes": [
+              {
+                "name": "POST"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
+            "name": "Dicom Download Resource",
+            "type": "ImagingStudy",
+            "ownerManagedAccess": false,
+            "displayName": "Dicom Download Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/dicom/{taskId}/download"
+            ],
+            "scopes": [
+              {
+                "name": "GET"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
+            "name": "Totp Resource",
+            "type": "QuestionnaireResponse",
+            "ownerManagedAccess": false,
+            "displayName": "Totp Resource",
+            "attributes": {},
+            "uris": [
+              "/totp/generate",
+              "/totp/verify",
+              "/totp/consume"
+            ],
+            "scopes": [
+              {
+                "name": "POST"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
+            "name": "Bundle Batch Resource",
+            "type": "Bundle",
+            "ownerManagedAccess": false,
+            "displayName": "Bundle Batch Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/Bundle/$batch"
+            ],
+            "scopes": [
+              {
+                "name": "POST"
               }
             ],
             "icon_uri": ""
@@ -13356,6 +13442,54 @@
               "resources": "[\"Create PractitionerRole Resource\"]",
               "scopes": "[\"GET\"]",
               "applyPolicies": "[\"Admin Group Policy\",\"Search PractitionerRole Policy\",\"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Dicom Upload Permission",
+            "description": "Same role as imagingstudy:create - /fhir/dicom/* previously fell to the generic Admin Resource catch-all (superadmin-only).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Dicom Upload Resource\"]",
+              "scopes": "[\"POST\"]",
+              "applyPolicies": "[\"Create ImagingStudy Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Dicom Download Permission",
+            "description": "Same role as imagingstudy:read - /fhir/dicom/* previously fell to the generic Admin Resource catch-all (superadmin-only).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Dicom Download Resource\"]",
+              "scopes": "[\"GET\"]",
+              "applyPolicies": "[\"Read ImagingStudy Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Totp Permission",
+            "description": "OTP e firma SAE: stesso ruolo di questionnaireresponse:create/update (chi compila o aggiorna una QuestionnaireResponse puo' firmarla). Il token dell'utente e' inoltrato da studio-clinico a notification. Prima /totp/* cadeva su Admin Resource (solo superadmin).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Totp Resource\"]",
+              "scopes": "[\"POST\"]",
+              "applyPolicies": "[\"Create QuestionnaireResponse Policy\", \"Update QuestionnaireResponse Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Bundle Batch Permission",
+            "description": "FHIR batch di sole ricerche: basta poter cercare uno dei tipi ammessi nel batch (ogni entry e' poi riautorizzata dal servizio con il token del chiamante). Senza, POST /fhir/Bundle/$batch cadeva su /fhir/Bundle/{id} (solo DELETE/GET/PUT).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Bundle Batch Resource\"]",
+              "scopes": "[\"POST\"]",
+              "applyPolicies": "[\"Search ResearchSubject Policy\", \"Search Observation Policy\", \"Search Encounter Policy\", \"Search Consent Policy\", \"Search ActivityDefinition Policy\", \"Admin Group Policy\", \"Admin Role Policy\"]"
             }
           }
         ],
