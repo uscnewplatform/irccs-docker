@@ -141,6 +141,26 @@ services:
     restart: always
     logging: *default-logging
 
+  # Analisi Dati (/explore): read model "explore" nel DB di HAPI (postgres-hapi-fhir), sync da HAPI e motore dei
+  # report. Possiede lo schema "explore" (Flyway, explore.flyway_schema_history).
+  irccs-microservice-analytics:
+    image: nexus.infocube.it/org.quarkus/irccs-microservice-analytics:${IRCCS_ANALYTICS_VERSION}
+    container_name: irccs-analytics
+    mem_limit: ${MEM_LIMIT_ANALYTICS:-2g}
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:G1PeriodicGCInterval=300000
+    volumes:
+      - ./microservice-config:/deployments/config
+    env_file:
+      - .env
+    networks:
+      - irccs
+    depends_on:
+      irccs-keycloak:
+        condition: service_healthy
+    restart: always
+    logging: *default-logging
+
   irccs-microservice-anagrafica-pazienti:
     image: nexus.infocube.it/org.quarkus/irccs-microservice-anagrafica-pazienti:${IRCCS_ANAGRAFICA_VERSION}
     container_name: irccs-anagrafica-pazienti
