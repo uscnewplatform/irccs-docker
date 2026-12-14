@@ -14,4 +14,5 @@
 * xref:sae-adverseevent.adoc[SAE → AdverseEvent]
 * xref:sae-adverseevent-rilascio.adoc[SAE → AdverseEvent: rilascio]
 * xref:richiesta-farmaco.adoc[Richiesta farmaco sperimentale]
+* xref:flusso-regolatorio.adoc[Flusso regolatorio degli studi]
 * xref:changelog.adoc[Changelog]

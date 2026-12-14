@@ -1,0 +1,412 @@
+= Flusso regolatorio degli studi
+:description: Funzione "Regolatorio" (PASTRL-783, rilascio 1): modelli, percorsi di studio e di centro, documenti e verifica, registro, ruoli, isolamento delle risorse su HAPI, API e installazione.
+:toc: macro
+
+toc::[]
+
+La sezione *Regolatorio* raccoglie nella piattaforma la documentazione regolatoria di uno studio: i documenti
+richiesti dal percorso (protocollo, pareri, contratti, certificati del team...), la loro verifica da parte dell'ufficio
+e le scadenze. La piattaforma *non sostituisce* i portali ufficiali (CTIS, RSO): tiene documenti, stati e verifiche.
+
+La funzione è servita da un microservizio dedicato, `irccs-microservice-regolatorio`, che salva tutto su HAPI FHIR
+come gli altri servizi (nessun database proprio). Le risorse regolatorie stanno sullo stesso HAPI e nello stesso
+database delle altre, ma sono *isolate*: le rotte FHIR generiche non le vedono (vedi <<isolamento>>).
+
+== Cosa c'è nel rilascio 1
+
+* *Modelli regolatori versionati*: fasi ordinate e requisiti per fase. Una versione è in *bozza* finché non viene
+  pubblicata; una versione pubblicata non si modifica, ogni cambiamento passa da una *nuova versione*.
+* *Percorso per studio*: si avvia da *Avvia percorso* scegliendo lo studio e un modello pubblicato. Il modello viene
+  *copiato* nello studio: le modifiche successive al modello non toccano i percorsi già avviati.
+* *Centri*: l'ufficio aggiunge i centri dello studio; per ogni centro vengono creati i requisiti di centro previsti dal
+  modello.
+* *Requisiti di studio e di centro*, organizzati per fasi.
+* *Documenti PDF* (massimo 50 MB) con versioni; nessun documento si cancella mai.
+* *Verifica*: accetta o rifiuta con motivo. Chi ha caricato un documento non può verificarlo.
+* *Non applicabile* con motivo, e ripristino.
+* *Data dell'evento* per i requisiti senza file (per esempio la visita di avvio).
+* *Requisiti per persona* (per esempio i certificati GCP del team): si indica l'elenco delle persone e serve un
+  documento per ciascuna.
+* *Scadenze* dei documenti e calcolo della completezza di studio e centro.
+* *Registro immutabile* delle operazioni, per requisito e per studio.
+* *Download* sempre tramite il servizio (che lo registra), mai dalle rotte FHIR generiche.
+
+Non c'è nel rilascio 1, ed è previsto nei rilasci successivi:
+
+* il *blocco dell'arruolamento*: nessun percorso ferma oggi la creazione o la promozione di un `ResearchSubject`;
+* gli *avvisi email* (scadenze, documenti da verificare o rifiutati);
+* le *deroghe*, gli stati del centro (attivo, sospeso, chiuso) e le sospensioni;
+* gli *emendamenti*.
+
+Nel modello i flag *Scadenza blocca* e *Derogabile* si salvano già, ma avranno effetto solo nei rilasci successivi.
+
+== Percorso vincolante o solo documentale
+
+Il percorso si può avviare su qualsiasi studio. All'avvio il servizio conta i pazienti arruolati nello studio
+(`ResearchSubject`):
+
+[cols="1,2,3"]
+|===
+| Pazienti all'avvio | Percorso | Effetto
+
+| nessuno
+| *Vincolante*
+| Potrà bloccare l'arruolamento quando il blocco sarà disponibile (rilascio futuro).
+
+| almeno uno
+| *Solo documentale*
+| Raccoglie i documenti ma *non bloccherà mai* l'arruolamento.
+|===
+
+Il valore è salvato nell'extension `binding` (booleana) sul `Task` del percorso ed è mostrato in dashboard con
+un'etichetta (*Vincolante* / *Solo documentale*) nell'elenco e nel dettaglio dello studio. I percorsi creati prima
+dell'introduzione di questa distinzione valgono vincolanti: venivano avviati solo su studi senza pazienti.
+
+Il passaggio da documentale a vincolante sarà un'azione esplicita dell'ufficio, nel rilascio del blocco, dopo aver
+assegnato il centro ai pazienti già inclusi.
+
+== Ruoli e permessi
+
+I permessi sono ruoli *realm* Keycloak, separati e componibili: chi compila le CRF non gestisce i documenti
+regolatori. Valgono *solo nel contesto del gruppo attivo* (`X-Context-Token`): senza un contesto valido il servizio
+risponde 403. Il superadmin può fare tutto.
+
+[cols="2,3"]
+|===
+| Ruolo | Consente
+
+| `internal:regulatory:read`
+| Consultare i percorsi. Senza `verify` o `manage` si vede solo il *proprio centro* e i documenti di studio in sola
+  lettura.
+
+| `internal:regulatory:upload`
+| Caricare documenti, indicare le persone di un requisito, registrare la data di un evento. Senza `verify` o `manage`
+  solo per il proprio centro; i documenti di studio li carica l'ufficio.
+
+| `internal:regulatory:verify`
+| Accettare e rifiutare documenti, mai quelli caricati da sé (vale anche per il superadmin).
+
+| `internal:regulatory:manage`
+| Consultare i modelli e avviare il percorso di uno studio, aggiungere centri, segnare un requisito "non applicabile" e ripristinarlo.
+
+| `internal:regulatory:templates`
+| Creare, modificare e pubblicare i modelli; caricare i modelli iniziali.
+|===
+
+Chi ha `verify` o `manage` è considerato *ufficio regolatorio*: vede tutti i centri e consulta il registro dell'intero
+studio.
+
+Le voci di menu sono governate dai ruoli di interfaccia:
+
+* *Regolatorio* (`internal:ui:regolatorio`): elenco degli studi con percorso, dettaglio di studio e di centro;
+* *Back Office → Modelli regolatori* (`internal:ui:modelliregolatori`): elenco ed editor dei modelli.
+
+Profili tipici:
+
+[cols="2,3"]
+|===
+| Profilo | Ruoli
+
+| Referente di centro
+| `read` + `upload`: vede e carica solo per il proprio centro, consulta i documenti di studio
+| Operatore dell'ufficio
+| `read` + `upload` + `verify`
+| Responsabile dell'ufficio
+| `read` + `upload` + `verify` + `manage`
+| Amministratore dei modelli
+| `templates`
+|===
+
+== Uso dalla dashboard
+
+=== Modelli regolatori
+
+Da *Back Office → Modelli regolatori* si crea un modello (titolo, fasi, requisiti) e lo si salva come bozza. Per ogni
+requisito si indicano: livello (*Studio* o *Centro*), *Obbligatorio*, *File* (se no, il requisito chiede una data),
+*Per persona*, *Verifica*, *Scade*, *Scadenza blocca*, *Derogabile*.
+
+*Pubblica versione N* rende la versione utilizzabile per i percorsi e la congela; *Nuova versione* apre una nuova
+bozza a partire da quella pubblicata (una sola bozza per modello).
+
+*Carica modelli iniziali* crea le due bozze di partenza (sperimentazione interventistica su farmaco e studio
+osservazionale su farmaco). Sono *DA VALIDARE* dall'ufficio sperimentazioni prima dell'uso su studi veri.
+
+=== Percorso di uno studio
+
+Da *Regolatorio* si vede l'elenco degli studi con percorso, con modello, completezza ed etichetta
+vincolante/documentale. *Avvia percorso* chiede lo studio (solo studi senza percorso) e il modello (solo versioni
+pubblicate).
+
+Il dettaglio dello studio mostra i *Documenti di studio* per fase e l'elenco dei *Centri* con avanzamento e cose da
+fare (da verificare, mancanti, rifiutati, scaduti). *Aggiungi centro* sceglie un'organizzazione e crea i requisiti di
+centro del modello. Il referente di centro vede solo il proprio centro e i documenti di studio in sola lettura.
+
+Da ogni requisito si apre il pannello con le versioni dei documenti e le azioni consentite: *Carica* / *Carica nuova
+versione*, *Accetta*, *Rifiuta*, *Scarica*, *Non applicabile* / *Ripristina*, *Registra data*, *Persone*, *Registro*.
+
+== Requisiti, documenti e stati
+
+=== Documenti
+
+Un documento è un PDF di al massimo 50 MB, con data di emissione, inizio validità e scadenza facoltative. Per i
+requisiti per persona si indica a quale persona si riferisce. Caricare una nuova versione *sostituisce* la precedente,
+che resta consultabile come "sostituita": nessun documento si cancella.
+
+Al caricamento il servizio calcola l'impronta SHA-256 del file e la salva sul documento.
+
+Stati di un documento:
+
+* *in verifica*: appena caricato, se il requisito richiede la verifica;
+* *accettato*: verificato, oppure subito se il requisito non richiede verifica;
+* *rifiutato*: con motivo obbligatorio; si rimedia caricando una nuova versione.
+
+=== Stato del requisito
+
+Lo stato si calcola dai documenti correnti, alla data di oggi:
+
+[cols="1,3"]
+|===
+| Stato | Quando
+
+| Soddisfatto | c'è un documento accettato senza scadenza o con scadenza oltre 60 giorni
+| In scadenza | il documento accettato scade entro 60 giorni
+| In verifica | nessun documento accettato valido, almeno uno in verifica
+| Scaduto | i documenti accettati sono tutti scaduti
+| Rifiutato | ci sono solo documenti rifiutati
+| Mancante | nessun documento (o, per i requisiti senza file, nessuna data registrata)
+| Non applicabile | segnato dall'ufficio con motivo
+|===
+
+Per i requisiti *senza file* basta registrare la data dell'evento (con nota facoltativa). Per i requisiti *per
+persona* vale lo stato peggiore tra le persone indicate: il requisito è soddisfatto solo se ognuna ha un documento
+valido.
+
+=== Completezza
+
+La completezza di studio e di centro considera solo i requisiti *obbligatori e applicabili*: un requisito "non
+applicabile" non conta.
+
+[cols="1,3"]
+|===
+| Completezza | Quando
+
+| Con scaduti | almeno un requisito scaduto
+| In verifica | almeno un requisito in verifica
+| Completo | tutti soddisfatti o in scadenza
+| Incompleto | altrimenti
+|===
+
+== Registro e audit trail
+
+Ogni operazione (caricamento, sostituzione, download, accettazione, rifiuto, avvio del percorso, aggiunta di un centro,
+non applicabile, ripristino, data evento, persone, operazioni sui modelli) scrive una voce nel *registro
+regolatorio*: chi, quando, cosa, oggetto FHIR, valore precedente e nuovo, motivazione. Il registro si consulta per
+requisito (dal pannello del requisito) e per l'intero studio (solo ufficio).
+
+Il registro è proprio della funzione e *sempre attivo*, indipendente dal modulo di audit trail della piattaforma.
+Le voci sono risorse `Basic` che nessuno può modificare o cancellare, nemmeno il servizio regolatorio con la chiave:
+l'interceptor HAPI rifiuta update, delete ed expunge sulle voci di registro.
+
+Il download scrive la voce *prima* di restituire il file: un download non registrato non avviene.
+
+In più, ogni voce di registro genera un `AuditEvent` nell'audit trail della piattaforma, tramite `auditAccess` di
+`i3-client` (stessa catena di hash e stessi alert degli altri servizi). L'evento contiene utente, IP, azione e id
+dell'oggetto, con dettaglio `Flusso regolatorio: <azione>`; *mai* motivi, titoli o nomi di file, che restano nel
+registro. È best-effort come gli altri accessi: un audit non scritto non annulla l'operazione e resta nei log del
+servizio. Per l'audit trail della piattaforma vedi xref:audit-trail.adoc[Audit Trail].
+
+[[isolamento]]
+== Isolamento delle risorse su HAPI
+
+Le risorse regolatorie stanno sullo stesso HAPI e nello stesso database delle altre: non c'è un HAPI separato. La
+protezione (difesa "A", scelta dopo una prova di sicurezza dedicata) è fatta di un'etichetta e di un interceptor.
+
+=== Etichetta
+
+Ogni risorsa regolatoria, `Binary` compreso, porta in `meta.security`:
+
+[source]
+----
+system: http://irccs.pascale.napoli.it/terminology/security
+code:   regulatory
+----
+
+=== RegulatoryTagInterceptor
+
+L'interceptor `org.irccs.hapi.regulatory.RegulatoryTagInterceptor` (modulo `hapi-regulatory-interceptor` di
+`irccs-common`) è caricato in HAPI come jar aggiuntivo, nello stesso modo dell'interceptor dell'audit. Riconosce il
+servizio regolatorio dall'header `X-Irccs-Regulatory-Key`, confrontato con la variabile `IRCCS_REGULATORY_KEY`.
+
+Senza una chiave valida:
+
+* le risorse etichettate *non compaiono* nelle ricerche, negli `_include` e nella history;
+* la lettura per id risponde *404*;
+* creazione, modifica, delete ed expunge di risorse etichettate sono *rifiutati*, e così `$meta`, `$meta-add`,
+  `$meta-delete`;
+* sono rifiutati anche `expungeEverything` e la modifica o cancellazione delle partizioni
+  (`$partition-management-update-partition`, `$partition-management-delete-partition`), che oggi chiunque raggiunga
+  HAPI potrebbe usare.
+
+Le voci di registro restano immodificabili anche *con* la chiave.
+
+IMPORTANT: la chiave non è un'autenticazione utente: distingue solo il servizio regolatorio dagli altri client.
+Va in un *file d'ambiente separato*, caricato *solo* da HAPI e dal microservizio regolatorio, mai nel `.env` comune
+(che caricano tutti i servizi). HAPI va esposto solo su `127.0.0.1`. Senza interceptor il servizio funziona ma le
+risorse *non sono protette*; senza chiave il servizio non parte.
+
+=== Cosa resta esposto
+
+Per chi è già dentro la rete dei container (o sull'host) restano alcune fughe di metadati, accettate, mai di
+contenuto:
+
+* *conteggi*: `_summary=count` su `Task`, `DocumentReference` e `Binary` include le risorse protette;
+* *id*: compaiono nella history, nei riferimenti da risorse ordinarie e nei bundle;
+* *inferenza*: con `_has` e le ricerche concatenate si possono indovinare valori protetti.
+
+L'accesso diretto al database e ai backup (`pg_dump`, cifrato con `age`) è fuori dalla protezione per costruzione: si
+protegge con le credenziali.
+
+=== Alternativa scartata
+
+Una partizione HAPI dedicata (o un HAPI separato) è stata provata e scartata: da sola non protegge le scritture (un PUT
+senza chiave modifica una risorsa della partizione) e HAPI ammette un solo interceptor di partizione, già usato
+dall'audit trail (`AuditPartitionInterceptor`). L'esito completo della prova è in `ESITO.md` del modulo
+`hapi-regulatory-interceptor` di `irccs-common`.
+
+=== Reportistica
+
+La reportistica di `irccs-studio-clinico` (`HapiStore`) legge il database di HAPI via SQL e quindi *salta*
+l'interceptor. Per questo ogni query che restituisce contenuto esclude le risorse con l'etichetta regolatoria
+(`NOT_REGULATORY`, sul tag di sicurezza in `hfj_res_tag`). Verificato: il filtro toglie solo le risorse regolatorie.
+
+== Modello dati FHIR
+
+[cols="1,3"]
+|===
+| Risorsa | Contenuto
+
+| `PlanDefinition`
+| Il modello (una risorsa per versione): fasi e requisiti previsti, stato bozza/pubblicato, numero di versione
+
+| `Task`
+| Percorso dello studio, percorso di ogni centro, fasi e requisiti, in gerarchia. Il percorso porta il modello di
+  origine con la versione (`template`) e l'extension `binding`. Sul requisito: non applicabile con motivo, data evento,
+  persone
+
+| `DocumentReference`
+| Il documento: requisito, stato di verifica, chi ha caricato, impronta SHA-256, validità, persona; le versioni sono
+  legate con `relatesTo` = `replaces`
+
+| `Binary`
+| Il contenuto PDF, separato dal `DocumentReference` (richiamato con `attachment.url`): gli elenchi non scaricano i
+  file
+
+| `Basic`
+| Una voce di registro (codice `regulatory-log`), con numero di sequenza
+|===
+
+Tutte portano l'etichetta `regulatory`. Il servizio scrive con la chiave; per le risorse ordinarie (studio,
+organizzazioni, conteggio dei `ResearchSubject`) legge senza chiave.
+
+== API
+
+Tutte le rotte stanno sotto `/fhir/regulatory` e richiedono autenticazione e un `X-Context-Token` valido.
+L'autorizzazione è fatta dal servizio secondo i ruoli <<_ruoli_e_permessi,sopra>>.
+
+[cols="1,3,3"]
+|===
+| Metodo | Rotta | Uso
+
+| GET | `/templates` | elenco dei modelli
+| POST | `/templates` | nuovo modello (bozza)
+| GET | `/templates/{id}` | dettaglio di un modello
+| PUT | `/templates/{id}` | modifica di una bozza
+| POST | `/templates/{id}/publish` | pubblicazione della versione
+| POST | `/templates/{id}/new-version` | nuova bozza da una versione pubblicata
+| POST | `/templates/defaults` | caricamento dei modelli iniziali
+| GET | `/studies` | studi con percorso visibili all'utente
+| GET | `/studies/{studio}/track` | percorso dello studio (requisiti di studio e centri)
+| POST | `/studies/{studio}/track` | avvio del percorso, corpo `{"templateId": ...}`
+| POST | `/studies/{studio}/centers` | aggiunta di un centro, corpo `{"organizationId": ...}`
+| GET | `/studies/{studio}/centers/{centro}` | percorso di un centro
+| GET | `/studies/{studio}/log` | registro dell'intero studio (solo ufficio)
+| POST | `/requirements/{id}/documents` | caricamento, `multipart/form-data`: `file`, `dataEmissione`, `validoDal`,
+  `scadenza`, `persona`, `sostituisce` (date `aaaa-mm-gg`)
+| GET | `/requirements/{id}/log` | registro del requisito e dei suoi documenti
+| PUT | `/requirements/{id}/not-applicable` | segna non applicabile, corpo `{"motivo": ...}`
+| DELETE | `/requirements/{id}/not-applicable` | ripristino
+| PUT | `/requirements/{id}/event` | data evento, corpo `{"data": "aaaa-mm-gg", "nota": ...}`
+| PUT | `/requirements/{id}/persons` | elenco persone, corpo `{"persone": [...]}`
+| GET | `/documents/{id}/content` | download del PDF (registrato)
+| POST | `/documents/{id}/accept` | accettazione
+| POST | `/documents/{id}/reject` | rifiuto, corpo `{"motivo": ...}`
+|===
+
+Gli errori tornano come JSON `{"messaggio": "..."}`:
+
+[cols="1,3"]
+|===
+| HTTP | Significato
+
+| 400 | dati non validi (file non PDF o oltre 50 MB, motivazione o data mancante, scadenza prima dell'inizio validità...)
+| 403 | operazione non consentita con il gruppo di lavoro attivo
+| 404 | elemento inesistente o non visibile
+| 409 | conflitto di stato (versione pubblicata, studio con percorso già avviato, centro già presente, documento non in
+  verifica, modifica concorrente...)
+|===
+
+== Installazione
+
+=== Componenti in irccs-docker
+
+* *Servizio* `irccs-microservice-regolatorio` in `docker-compose.yaml` (container `irccs-regolatorio`, versione
+  `IRCCS_REGOLATORIO_VERSION`, memoria `MEM_LIMIT_REGOLATORIO`, default 1g), sulla rete degli altri microservizi.
+* *File d'ambiente separato* `regolatorio.env` (da `regolatorio.env.example`, in `.gitignore`) con
+  `IRCCS_REGULATORY_KEY`: valore casuale lungo, ad es. `openssl rand -hex 32`, permessi `600`. Lo caricano *solo*
+  `irccs-hapi-fhir` e `irccs-microservice-regolatorio`, mai il `.env` comune. Se il file manca, `docker compose up`
+  si ferma con un errore prima di avviare qualsiasi container.
+* *HAPI clinico*: `hapi-fhir-config/interceptors/regulatory-interceptor.jar` montato in `/app/extra-classes/` come
+  quello dell'audit, e `org.irccs.hapi.regulatory.RegulatoryTagInterceptor` in `custom-interceptor-classes` (con
+  `org.irccs.hapi.regulatory` in `custom-bean-packages`) di `hapi-fhir-config/application.yaml`. L'HAPI di audit non
+  lo carica. HAPI esposto solo su `127.0.0.1`.
+* *httpd*: `ProxyPass /fhir/regulatory` verso `irccs-regolatorio:8080` in `httpd-config/irccs.conf`.
+* *Policy enforcer*: `quarkus.keycloak.policy-enforcer.paths.18` = `/fhir/regulatory/*` `DISABLED` in
+  `microservice-config/application.properties`; l'autorizzazione la fa il servizio, come per `/fhir/patients/*`.
+* *Keycloak*: ruoli realm `internal:regulatory:read|upload|verify|manage|templates`, `internal:ui:regolatorio`,
+  `internal:ui:modelliregolatori` nel `realm-export.json` (realm nuovi) e in
+  `setup/10-keycloak/add-regulatory-roles.py` (realm esistenti, idempotente, lanciato da `setup/install.sh`).
+* *Gate E2E*: alias `irccs-regolatorio` in `docker-compose.ci.yml`; lo stack CI deve avere anche un
+  `regolatorio.env` e la versione dell'immagine nel proprio `.env`.
+* *Versioni*: serve un servizio auth che emetta il context token con `sub`, altrimenti ogni richiesta risponde 403;
+  `irccs-studio-clinico` con il filtro `NOT_REGULATORY` sulla reportistica.
+
+WARNING: installare l'interceptor *prima* di creare risorse regolatorie, e non riavviare mai HAPI senza: le risorse
+già create diventerebbero leggibili dalle rotte generiche.
+
+=== Dopo l'installazione
+
+. Creare i ruoli Keycloak sui realm già installati:
+  `ADMIN_PASS=... python3 setup/10-keycloak/add-regulatory-roles.py` (ripetibile, `--dry-run` disponibile, non
+  assegna nulla). In locale: `setup/install_regulatory_roles.py` di `pascale-local`.
+. Assegnare i ruoli ai gruppi secondo i profili (ufficio, referenti di centro, amministratore dei modelli).
+. Da *Back Office → Modelli regolatori*, *Carica modelli iniziali*, e far validare le bozze all'ufficio regolatorio
+  prima di pubblicarle.
+
+=== Ambiente locale
+
+In `pascale-local` la funzione è opzionale e additiva: si attiva aggiungendo `docker-compose.regolatorio.yaml`
+(overlay HAPI `hapi-fhir-config/overlays/regolatorio-true.yaml` / `regolatorio-false.yaml` secondo l'audit,
+`regolatorio.env` non committato). Le istruzioni sono nella sezione "Flusso regolatorio" del `README.md` di
+`pascale-local`. Avviando lo stack senza quel file HAPI parte senza protezione.
+
+== Limiti noti
+
+* *Registro non atomico*: la voce di registro si scrive subito dopo l'operazione, non nella stessa transazione. Un
+  guasto tra le due lascia l'operazione senza voce. Da risolvere prima dell'uso su studi veri.
+* *Studi del gruppo*: `irccs-studio-clinico` trova gli studi del gruppo attivo tramite i `group_ids` e l'identificativo
+  dell'organizzazione; un'organizzazione senza identificativo è un caso da verificare.
+* *Pipeline Jenkins* del nuovo microservizio ancora da creare (`add-microservice.sh`).
+* *Fughe residue* di conteggi, id e inferenze per chi è già nella rete (vedi <<isolamento>>).
+* *Modelli iniziali*: bozze da validare con l'ufficio sperimentazioni, non liste ufficiali.
+* Conformità (ICH E6(R3), indicazioni EMA sui sistemi informatizzati), tempi di conservazione e convalida vanno
+  valutati con il responsabile qualità e il DPO prima dell'uso su studi veri.

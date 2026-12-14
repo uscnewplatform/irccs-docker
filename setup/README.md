@@ -20,7 +20,8 @@ Fuori da `setup/`: `backup/` (sistema di backup e restore, ha il suo `scripts/in
 
 ## Cliente nuovo, da zero
 
-1. **Preparare l'ambiente**: copiare `.env_example` in `.env` e compilarlo; `docker compose up -d` (vedi `docs/.../installazione.adoc`
+1. **Preparare l'ambiente**: copiare `.env_example` in `.env` e compilarlo; creare `regolatorio.env` da
+   `regolatorio.env.example` (chiave del flusso regolatorio, solo per HAPI clinico e microservizio regolatorio); `docker compose up -d` (vedi `docs/.../installazione.adoc`
    e `deployment.adoc`). Attendere che Keycloak e HAPI rispondano.
 2. **Lanciare l'installer**:
    ```bash
@@ -31,7 +32,8 @@ Fuori da `setup/`: `backup/` (sistema di backup e restore, ha il suo `scripts/in
    `--with-audit`, `--with-ops`. Con `--dry-run` stampa i comandi senza eseguirli; `--from N`, `--only N`, `--skip N`
    per ripartire o saltare fasi; `--yes` per non chiedere conferma.
 3. **Passi manuali** (l'installer li ricorda alla fine): SMTP, lingua e tema, client-secret in Keycloak; SSL; creazione
-   di centri e primo superadmin; assegnazione ai gruppi dei ruoli creati (`internal:confirm:crf`, `internal:close:ticket`...);
+   di centri e primo superadmin; assegnazione ai gruppi dei ruoli creati (`internal:confirm:crf`, `internal:close:ticket`,
+   `internal:regulatory:*`...);
    token di servizio Zammad nell'`.env` del microservizio; terminologia LOINC (opzionale, account loinc.org).
 
 Tutti gli script sono **idempotenti**: si possono rilanciare. I segreti si passano solo dall'ambiente, mai come argomento.
