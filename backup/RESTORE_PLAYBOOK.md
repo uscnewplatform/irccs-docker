@@ -57,7 +57,8 @@ sicurezza/DPO prima di procedere.
 # per i microservizi differiscono (es. servizio irccs-microservice-auth ->
 # container_name irccs-auth; servizio irccs-httpd -> container_name irccs-httpd-dashboard).
 docker compose stop irccs-microservice-auth irccs-microservice-anagrafica-pazienti \
-  irccs-microservice-studio-clinico irccs-microservice-analytics irccs-microservice-centro-ricerca \
+  irccs-microservice-studio-clinico irccs-microservice-analytics irccs-microservice-regolatorio \
+  irccs-microservice-centro-ricerca \
   irccs-microservice-practitioner irccs-microservice-clinical-reasoning \
   irccs-microservice-notification irccs-microservice-tac irccs-microservice-zammad \
   irccs-microservice-webpush irccs-microservice-patient-interview \
