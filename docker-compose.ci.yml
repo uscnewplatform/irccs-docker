@@ -31,6 +31,9 @@ services:
   irccs-microservice-studio-clinico:
     container_name: !reset null
     networks: { irccs: { aliases: [irccs-studio-clinico] } }
+  irccs-microservice-analytics:
+    container_name: !reset null
+    networks: { irccs: { aliases: [irccs-analytics] } }
   irccs-microservice-anagrafica-pazienti:
     container_name: !reset null
     ports: !reset []

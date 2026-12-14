@@ -116,6 +116,18 @@ Gestisce i **centri di ricerca** e le organizzazioni coinvolte negli studi clini
 
 Gestisce i **protocolli degli studi clinici**, incluse le fasi di arruolamento, randomizzazione e follow-up dei pazienti. Integra le risorse FHIR `ResearchStudy`, `ResearchSubject` e `ClinicalImpression`.
 
+=== irccs-microservice-analytics
+
+[cols="1,3"]
+|===
+|Container |`irccs-analytics`
+|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-analytics:${IRCCS_ANALYTICS_VERSION}`
+|Porta esposta |— (solo rete interna)
+|Config |`microservice-config/application.properties`
+|===
+
+Motore dei report di **Analisi Dati** (API `/explore`, instradate da httpd). Tiene allineato a HAPI il read model `explore` (schema Postgres nel DB di HAPI, `postgres-hapi-fhir`) e ne possiede le migrazioni Flyway. Prima stava in studio-clinico.
+
 === irccs-microservice-anagrafica-pazienti
 
 [cols="1,3"]
