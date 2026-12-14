@@ -14,7 +14,33 @@ Import automatico da `keycloak-config/realm-export/pascale-realm_2.0.json` con s
 | Access Token Lifespan | 1800 s (30 min)
 | SSO Session Max | 36000 s (10 ore)
 | OTP Policy | TOTP — HmacSHA1, 6 cifre, 30 s
+| Password Policy | `forceExpiredPasswordChange(365) and length(8) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1) and notUsername(undefined) and notEmail(undefined) and passwordHistory(3)`
 |===
+
+=== Password policy
+
+Regole applicate da Keycloak a ogni password nuova o cambiata (Authentication → Policies → Password policy):
+
+[cols="1,1,2"]
+|===
+| Regola | Valore | Effetto
+
+| Expire Password (`forceExpiredPasswordChange`) | 365 giorni | La password scade un anno dopo la sua creazione (data della credenziale). Ogni cambio, anche fatto dall'amministratore, riazzera il conteggio.
+| Minimum Length (`length`) | 8 | Almeno 8 caratteri.
+| Uppercase / Lowercase / Digits / Special Characters | 1 ciascuno | Almeno una maiuscola, una minuscola, una cifra e un carattere speciale.
+| Not Username / Not Email | — | La password non può coincidere con lo username o con l'email.
+| Not Recently Used (`passwordHistory`) | 3 | Non si possono riusare le ultime 3 password.
+|===
+
+Le regole di composizione sono le stesse controllate dalla dashboard (`src/utils/PasswordStrengthUtils.ts`: 8 caratteri, maiuscola, minuscola, cifra, simbolo, più il punteggio zxcvbn). Se si rende Keycloak più restrittivo della dashboard, le password accettate dal form vengono rifiutate da Keycloak (risposta `400 password_policy`, con un messaggio che non cita la regola violata): le due regole vanno cambiate insieme.
+
+Le regole di composizione valgono solo dal prossimo cambio password; la scadenza invece vale subito anche per le password esistenti (conta dalla data in cui sono state create).
+
+IMPORTANT: La dashboard fa il login con il password grant (`grant_type=password`), non con la pagina di login di Keycloak. Con una password scaduta (o con la required action `UPDATE_PASSWORD`) Keycloak non mostra la schermata di cambio password ma risponde `invalid_grant` / _Account is not fully set up_, lo stesso testo di qualunque altra required action (es. `CONFIGURE_TOTP`). Il microservizio `auth` (`KeycloakService.exchangeToken`) lo riscrive in _Password expired_ solo quando il motivo è davvero la password (data della credenziale oltre i giorni di `forceExpiredPasswordChange`, oppure `UPDATE_PASSWORD`) e la dashboard mostra il messaggio `auth.loginPasswordExpired`, che indirizza a *Password dimenticata*: la nuova password azzera la scadenza e toglie `UPDATE_PASSWORD`. In ogni altro caso, o se la verifica non riesce, il messaggio resta quello di Keycloak.
+
+Se Keycloak rifiuta una password per la policy (es. una delle ultime 3, uguale all'email), `POST /auth/users/set-password` e `PUT /auth/users/updatePassword` rispondono `400 password_policy` (prima: 500 generico) e la dashboard mostra `auth.passwordPolicyRejected`; il link di impostazione password resta valido per riprovare.
+
+Il `realm-export` si applica solo a un import nuovo: su un Keycloak già avviato (staging, produzione) la policy si imposta a mano da Authentication → Policies → Password policy, con gli stessi valori.
 
 == Client `irccs`
 
