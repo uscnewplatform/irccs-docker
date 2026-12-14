@@ -171,6 +171,7 @@ services:
       # Report e fascicoli in background: quanto resta il risultato e quando la dashboard avvisa della scadenza.
       IRCCS_EXPLORE_RUN_RETENTION: ${IRCCS_EXPLORE_RUN_RETENTION:-P2D}
       IRCCS_EXPLORE_RUN_WARN: ${IRCCS_EXPLORE_RUN_WARN:-PT12H}
+      IRCCS_EXPLORE_RUN_KEEP_EXPIRED: ${IRCCS_EXPLORE_RUN_KEEP_EXPIRED:-P3D}
       # Vuoto = i fascicoli li crea il browser. Con il profilo "fascicoli": http://irccs-fascicoli-renderer:8080
       IRCCS_FASCICOLI_RENDERER_URL: ${IRCCS_FASCICOLI_RENDERER_URL:-}
       IRCCS_EXPLORE_RUN_FILES_DIR: /data/explore-runs
