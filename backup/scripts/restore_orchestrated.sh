@@ -113,7 +113,8 @@ COMPOSE="$PF_COMPOSE_CMD"
 log_info "fermo i servizi applicativi (docker compose stop)"
 cd "$STACK_DIR"
 $COMPOSE stop irccs-microservice-auth irccs-microservice-anagrafica-pazienti \
-  irccs-microservice-studio-clinico irccs-microservice-analytics irccs-microservice-centro-ricerca \
+  irccs-microservice-studio-clinico irccs-microservice-analytics irccs-microservice-regolatorio \
+  irccs-microservice-centro-ricerca \
   irccs-microservice-practitioner irccs-microservice-clinical-reasoning \
   irccs-microservice-notification irccs-microservice-tac irccs-microservice-zammad \
   irccs-microservice-webpush irccs-microservice-patient-interview \

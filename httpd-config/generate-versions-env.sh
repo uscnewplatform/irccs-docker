@@ -30,6 +30,7 @@ declare -A LABELS=(
   [IRCCS_PRACTITIONER_VERSION]="irccs-microservice-practitioner"
   [IRCCS_STUDIO_CLINICO_VERSION]="irccs-microservice-studio-clinico"
   [IRCCS_ANALYTICS_VERSION]="irccs-microservice-analytics"
+  [IRCCS_REGOLATORIO_VERSION]="irccs-microservice-regolatorio"
   [IRCCS_TAC_VERSION]="irccs-microservice-tac"
   [IRCCS_ZAMMAD_VERSION]="irccs-microservice-zammad"
   [IRCCS_WEBPUSH_VERSION]="irccs-microservice-webpush"
