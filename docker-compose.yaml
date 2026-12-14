@@ -168,8 +168,15 @@ services:
     mem_limit: ${MEM_LIMIT_ANALYTICS:-2g}
     environment:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:G1PeriodicGCInterval=300000
+      # Report e fascicoli in background: quanto resta il risultato e quando la dashboard avvisa della scadenza.
+      IRCCS_EXPLORE_RUN_RETENTION: ${IRCCS_EXPLORE_RUN_RETENTION:-P2D}
+      IRCCS_EXPLORE_RUN_WARN: ${IRCCS_EXPLORE_RUN_WARN:-PT12H}
+      # Vuoto = i fascicoli li crea il browser. Con il profilo "fascicoli": http://irccs-fascicoli-renderer:8080
+      IRCCS_FASCICOLI_RENDERER_URL: ${IRCCS_FASCICOLI_RENDERER_URL:-}
+      IRCCS_EXPLORE_RUN_FILES_DIR: /data/explore-runs
     volumes:
       - ./microservice-config:/deployments/config
+      - explore_runs:/data/explore-runs
     env_file:
       - .env
     networks:
@@ -177,6 +184,33 @@ services:
     depends_on:
       irccs-keycloak:
         condition: service_healthy
+      irccs-explore-runs-init:
+        condition: service_completed_successfully
+    restart: always
+    logging: *default-logging
+
+  # Il volume dei fascicoli nasce di root: l'utente del servizio deve poterci scrivere.
+  irccs-explore-runs-init:
+    image: nexus.infocube.it/org.quarkus/irccs-microservice-analytics:${IRCCS_ANALYTICS_VERSION}
+    user: root
+    entrypoint: ["chmod", "1777", "/data/explore-runs"]
+    volumes:
+      - explore_runs:/data/explore-runs
+    restart: "no"
+    logging: *default-logging
+
+  # Crea i fascicoli in background con il codice PDF della dashboard (irccs-react-dashboard/renderer).
+  # Spento finche' non si abilita il profilo "fascicoli" e si valorizza IRCCS_FASCICOLI_RENDERER_URL.
+  irccs-fascicoli-renderer:
+    image: nexus.infocube.it/org.quarkus/irccs-fascicoli-renderer:${IRCCS_FASCICOLI_RENDERER_VERSION:-latest}
+    container_name: irccs-fascicoli-renderer
+    profiles: ["fascicoli"]
+    mem_limit: ${MEM_LIMIT_FASCICOLI_RENDERER:-2g}
+    environment:
+      GATEWAY_URL: http://irccs-httpd
+      ANALYTICS_URL: http://irccs-analytics:8080
+    networks:
+      - irccs
     restart: always
     logging: *default-logging
 
@@ -602,3 +636,4 @@ volumes:
   redis_data:
   elasticsearch_data:
   audit_integrity_state:
+  explore_runs:
