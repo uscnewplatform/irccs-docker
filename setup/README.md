@@ -42,7 +42,7 @@ Tutti gli script sono **idempotenti**: si possono rilanciare. I segreti si passa
 
 | Cartella | Script | Quando si usa |
 |---|---|---|
-| `10-keycloak/` | `add-audit-trail-role.py`, `add-documentreference-authz.py`, `add-farmacovigilanza-role.sh`, `add-ticket-gate-roles.py`, `add-zammad-authz.py`, `sync-fhir-authz.py` (+ `SYNC-FHIR-AUTHZ.md`) | Installazione; `sync-fhir-authz.py` anche quando si aggiunge un tipo FHIR e le rotte danno 403 ai non-admin |
+| `10-keycloak/` | `add-audit-trail-role.py`, `add-documentreference-authz.py`, `add-farmacovigilanza-role.sh`, `add-ticket-gate-roles.py`, `add-zammad-authz.py`, `add-drug-supply-authz.py`, `sync-fhir-authz.py` (+ `SYNC-FHIR-AUTHZ.md`) | Installazione; `sync-fhir-authz.py` anche quando si aggiunge un tipo FHIR e le rotte danno 403 ai non-admin |
 | `20-fhir/` | `install_searchparameters.sh`, `install_jli.sh`, `install_consent_types.sh` | Installazione (i SearchParameter per primi) |
 | `30-terminologie/` | `install_terminologie.sh [crf\|aifa\|tutto]` | Installazione; per aggiornare solo i farmaci o solo le librerie |
 | `40-zammad/` | `install_zammad_attributes.sh`, `install_zammad_email_webhook.sh`, `disable_zammad_native_emails.sh`, `apply_zammad_config.sh` (+ `config/`, vedi il suo README), `verify_zammad.sh` | Installazione Zammad; `verify_zammad.sh` dopo ogni deploy |

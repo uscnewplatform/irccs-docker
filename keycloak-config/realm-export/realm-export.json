@@ -1949,6 +1949,15 @@
         "attributes": {}
       },
       {
+        "id": "91dfa591-3d91-4284-a154-cea7734ef771",
+        "name": "internal:ui:gestionefarmaco",
+        "description": "Voce di menu Gestione Farmaco (studi con la richiesta farmaco)",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
+        "attributes": {}
+      },
+      {
         "id": "756745b4-2296-49f8-b5e5-4c4ff688111b",
         "name": "researchstudy:search",
         "description": "Allows you to perform a search operation on ResearchStudy.",
@@ -4020,6 +4029,39 @@
             "scopes": [
               {
                 "name": "GET"
+              }
+            ]
+          },
+          {
+            "name": "Drug Supply Study Resource",
+            "type": "ResearchStudy",
+            "ownerManagedAccess": false,
+            "displayName": "Drug Supply Study Resource",
+            "attributes": {},
+            "uris": [
+              "/fhir/ResearchStudy/{id}/drug-supply/drugs",
+              "/fhir/ResearchStudy/{id}/drug-supply/orders",
+              "/fhir/ResearchStudy/{id}/drug-supply/orders/{id}",
+              "/fhir/ResearchStudy/{id}/drug-supply/orders/{id}/{id}",
+              "/fhir/ResearchStudy/{id}/drug-supply/lots",
+              "/fhir/ResearchStudy/{id}/drug-supply/lots/{id}",
+              "/fhir/ResearchStudy/{id}/drug-supply/lots/{id}/{id}",
+              "/fhir/ResearchStudy/{id}/drug-supply/lot-search",
+              "/fhir/ResearchStudy/{id}/drug-supply/settings",
+              "/fhir/ResearchStudy/drug-supply/managed-studies"
+            ],
+            "scopes": [
+              {
+                "name": "GET"
+              },
+              {
+                "name": "POST"
+              },
+              {
+                "name": "PUT"
+              },
+              {
+                "name": "DELETE"
               }
             ]
           },
@@ -9358,6 +9400,18 @@
               "resources": "[\"Export Study Resource\"]",
               "scopes": "[\"GET\"]",
               "applyPolicies": "[\"Admin Group Policy\",\"Export Study Policy\",\"Admin Role Policy\"]"
+            }
+          },
+          {
+            "name": "Drug Supply Study Permission",
+            "description": "Richiesta farmaco: lettura farmaci dello studio, nuova richiesta, passaggi dell'ordine e Gestione farmaco (lotti, ricerca lotto, impostazioni). Ruolo e capability internal:manage:drug-supply li controlla il servizio studio-clinico.",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Drug Supply Study Resource\"]",
+              "scopes": "[\"GET\",\"POST\",\"PUT\",\"DELETE\"]",
+              "applyPolicies": "[\"Admin Group Policy\",\"Read ResearchStudy Policy\",\"Admin Role Policy\"]"
             }
           },
           {
