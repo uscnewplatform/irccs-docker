@@ -137,8 +137,8 @@ osservazionale su farmaco). Sono *DA VALIDARE* dall'ufficio sperimentazioni prim
 === Percorso di uno studio
 
 Da *Regolatorio* si vede l'elenco degli studi con percorso, con modello, completezza ed etichetta
-vincolante/documentale. *Avvia percorso* chiede lo studio (solo studi senza percorso) e il modello (solo versioni
-pubblicate).
+vincolante/documentale. Sotto, la sezione richiudibile *Studi senza percorso* elenca i soli studi principali senza
+percorso: su ogni riga si sceglie il modello (solo versioni pubblicate) e si preme *Avvia*.
 
 Il dettaglio dello studio mostra i *Documenti di studio* per fase e l'elenco dei *Centri* con avanzamento e cose da
 fare (da verificare, mancanti, rifiutati, scaduti). *Aggiungi centro* sceglie un'organizzazione e crea i requisiti di
@@ -153,7 +153,13 @@ versione*, *Accetta*, *Rifiuta*, *Scarica*, *Non applicabile* / *Ripristina*, *R
 
 Un documento è un PDF di al massimo 50 MB, con data di emissione, inizio validità e scadenza facoltative. Per i
 requisiti per persona si indica a quale persona si riferisce. Caricare una nuova versione *sostituisce* la precedente,
-che resta consultabile come "sostituita": nessun documento si cancella.
+che resta consultabile come "sostituita": nessun documento si cancella. Una versione accettata diventa `superseded` solo
+quando la nuova e' accettata; una versione ancora in verifica (stessa persona) diventa `superseded` subito, al
+caricamento della nuova, che eredita il documento accettato da sostituire. Su un documento sostituito accetta e rifiuta
+rispondono 409. Caricamento e sostituzione avvengono in un'unica transazione FHIR condizionata (`If-Match`) sulle
+versioni in attesa e sul `Task` del requisito (estensione `last-upload`, blocco ottimistico): con due caricamenti, o un
+caricamento e una decisione, contemporanei uno dei due riceve 409 e non scrive nulla. Se il requisito non ha _Scade_,
+la scadenza non conta: e' ignorata al caricamento e nel calcolo dello stato (anche per i documenti gia' salvati).
 
 Al caricamento il servizio calcola l'impronta SHA-256 del file e la salva sul documento.
 
@@ -165,7 +171,8 @@ Stati di un documento:
 
 === Stato del requisito
 
-Lo stato si calcola dai documenti correnti, alla data di oggi:
+Lo stato si calcola dai documenti correnti, alla data di oggi nel fuso `Europe/Rome` (la stessa degli utenti, non
+quella UTC del container):
 
 [cols="1,3"]
 |===
