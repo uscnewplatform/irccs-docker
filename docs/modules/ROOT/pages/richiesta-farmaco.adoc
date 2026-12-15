@@ -13,16 +13,17 @@ pazienti.
 == Accesso: la capability di gruppo
 
 Esiste una sola capability, `internal:manage:drug-supply` («Gestione farmaco sperimentale»). Chi appartiene a un gruppo
-che la possiede vede il pulsante *Richiesta farmaco* nella card dello studio e accede alla sezione.
+che la possiede vede il pulsante *Gestione Farmaco* nella card dello studio e accede alla sezione.
 
 Si assegna da *Gruppi utenti*, nella casella *Può gestire le richieste di farmaco sperimentale*. Il ruolo Keycloak si
 crea da solo la prima volta che la casella viene spuntata. Spuntandola si concede anche la lettura delle Medication
 (`medication:read`), necessaria per scegliere il farmaco dal catalogo; la lettura si può togliere a mano dalla tabella
 dei permessi del gruppo.
 
-IMPORTANT: la capability non basta per scrivere. Le richieste passano dalle CRUD FHIR, quindi il gruppo deve avere anche
-i permessi sulle risorse coinvolte: `task`, `supplyrequest`, `supplydelivery`, `provenance` (lettura, creazione,
-modifica), oltre alla lettura di `practitioner`, `researchstudy` e `organization`.
+IMPORTANT: le scritture passano dagli endpoint del servizio (vedi <<backend>>), che richiedono la capability nel gruppo
+attivo. Per *leggere* le richieste il gruppo deve avere la lettura di `task`, `supplyrequest`, `supplydelivery`,
+`provenance`, `practitioner`, `researchstudy` e `organization`. I permessi di creazione e modifica su quelle risorse non
+servono più: le CRUD dirette delle risorse della richiesta sono bloccate.
 
 === Ruolo su una richiesta
 
@@ -34,10 +35,13 @@ ricontrolla sulle righe e sulle consegne (vedi <<backend>>).
 |===
 | Ruolo | Quando | Può fare
 
-| Coordinatore
-| Il centro del gruppo attivo è lo *sponsor dello studio* (`ResearchStudy.sponsor`)
-| Vede tutte le richieste dello studio; le *ordina*, le *spedisce*, le *annulla* (prima della consegna) e le *riapre*.
-  *Non può fare richieste* per i propri studi.
+| Gestore del farmaco
+| Il centro del gruppo attivo è lo *sponsor dello studio* (`ResearchStudy.sponsor`), oppure un'organizzazione che lo
+  sponsor ha *nominato gestore* (es. una CRO, vedi <<gestori>>)
+| Vede tutte le richieste dello studio; le *ordina*, le *spedisce*, le *annulla* (prima della consegna) e le *riapre*;
+  gestisce lotti, distributori e avvisi. *Non può fare richieste* per lo studio. Solo lo sponsor nomina e revoca i
+  gestori. Nel codice e nelle API il ruolo si chiama ancora `coordinator`; a video "Gestore del farmaco" (da non
+  confondere con il centro coordinatore dello studio).
 
 | Centro richiedente
 | Il centro del gruppo attivo è quello che ha fatto la richiesta, e non è lo sponsor
@@ -91,9 +95,18 @@ richiesta e nessun permesso sui pazienti. Quando il centro viene abilitato, le s
 I farmaci vengono dal *catalogo condiviso delle Medication*, uguale per tutti gli studi. Le Medication sono esenti dai
 `group_ids`: le leggono tutti e si creano anche senza gruppo di lavoro, ma servono i ruoli `medication:*`.
 
-* Il back office *Farmaci* (menu *Farmaci*, permesso `internal:ui:farmaci`) mostra un ingrediente per riga. La casella
-  *Da richiedere* attiva o disattiva (`ingredient.isActive`) la richiesta di quel farmaco, per tutti gli studi.
+* Il back office *Farmaci* (menu *Farmaci*, permesso `internal:ui:farmaci`) mostra *una riga per Medication*, con
+  nome, dosaggio, forma e *Usato in* (le terapie che usano il farmaco). La casella *Da richiedere* attiva o disattiva
+  (`ingredient.isActive` di tutti gli ingredienti) la richiesta di quel farmaco, per tutti gli studi. *Nuovo farmaco* e
+  *Modifica* aprono un dialogo con nome, dosaggio e forma, e un'anteprima del nome che comparirà nella richiesta.
   I permessi `medication:create` e `medication:update` servono per aggiungere o modificare un farmaco del catalogo.
+* *Dosaggio e forma* distinguono due confezioni dello stesso principio attivo, che sono due Medication diverse (es.
+  Metformina 500 mg e 850 mg). Il dosaggio sta in `ingredient[0].strength` (`Ratio`: numeratore in UCUM, mg/g/mcg/UI/mL;
+  denominatore 1 compressa, capsula, flaconcino, mL o altra unità). La forma sta in `Medication.form`: testo e, per le
+  forme verificate, il codice EDQM Standard Terms (`http://standardterms.edqm.eu`: 10219000 compressa, 10221000
+  compressa rivestita con film, 10210000 capsula rigida, 10211000 capsula molle); le altre forme si salvano col solo
+  testo. Il nome mostrato nella richiesta è `nome dosaggio · forma`, es. *Metformina 850 mg · compressa*.
+* *Usato in* legge al massimo 1000 terapie (`ActivityDefinition`) visibili all'utente: oltre, l'elenco è parziale.
 * Nel designer dello studio, la terapia ha un titolo libero e una *selezione multipla di farmaci del catalogo*
   (almeno uno è obbligatorio).
 
@@ -113,38 +126,52 @@ Richiesta --> Ordinata --> Spedita --> Consegnata
 | Nuova richiesta
 | Centro richiedente
 | Farmaci e numero di confezioni, giacenza al centro, pazienti in trattamento, data di consegna desiderata, richiedente,
-  direttore della farmacia e responsabile della ricezione (scelti tra i Practitioner attivi del centro), dati della
-  farmacia. Prima dell'invio compare un riepilogo da confermare.
+  *study nurse* (facoltativo), direttore della farmacia e responsabile della ricezione (scelti tra i Practitioner attivi
+  del centro), dati della farmacia. Prima dell'invio compare un riepilogo da confermare. Lo study nurse compare nel
+  dettaglio e nel PDF.
 
 | Ordina
 | Coordinatore
-| Distributore e data dell'ordine
+| Distributore, scelto dall'elenco dei distributori dello studio (vedi <<gestione-farmaco>>; se l'elenco è vuoto si
+  scrive a mano), e data dell'ordine. Nome e contatti del distributore restano nella richiesta e nel PDF, anche se poi
+  l'elenco cambia; il PDF non parte da solo: si scarica e si invia al distributore.
 
 | Spedisci
 | Coordinatore
-| Data di spedizione e confezioni spedite per ogni farmaco
+| Data di spedizione e, per ogni farmaco, uno o più lotti scelti dall'elenco dei lotti dello studio (vedi
+  <<gestione-farmaco>>) con le confezioni spedite; numero e scadenza li prende il servizio dal lotto
 
 | Conferma ricezione
 | Centro richiedente
-| Data, nome di chi riceve, lotti con scadenza e quantità, note
+| Data, nome di chi riceve, note e, per ogni lotto spedito, le confezioni ricevute (preimpostate su quelle spedite).
+  Meno confezioni di quelle spedite, o la casella *Discrepanza o condizioni non conformi* (confezioni mancanti o
+  danneggiate, temperatura…), rendono la nota obbligatoria: la richiesta resta segnata con la discrepanza e il gestore
+  del farmaco riceve l'avviso con la nota (sempre, anche se il destinatario non ha scelto l'evento di ricezione;
+  l'oggetto dell'email segnala la discrepanza).
 
 | Annulla
 | Coordinatore, prima della consegna
-| Motivo obbligatorio
+| Motivo obbligatorio. Se la richiesta è già spedita, va indicato anche cosa è successo alla merce: *rientrata al
+  distributore* (le confezioni tornano nel lotto), *distrutta* o *rimasta al centro* (restano conteggiate come
+  spedite). L'esito resta nella richiesta, nei lotti spediti e nella storia.
 
 | Riapri
 | Coordinatore, su una richiesta annullata
 | Nessuno; la richiesta torna in stato *Richiesta* e riparte dall'ordine. Ordine e spedizione registrati prima
-  dell'annullamento non valgono più.
+  dell'annullamento non valgono più, ma la spedizione annullata e i suoi lotti restano salvati (servono a ritrovare
+  dove è andato un lotto); il dettaglio mostra solo la spedizione corrente.
 |===
 
 Regole del flusso:
 
 * Nessun salto di stato; una richiesta *consegnata* non cambia più.
+* Le date seguono i passaggi e non sono nel futuro: ordine non prima della richiesta, spedizione non prima
+  dell'ordine, ricezione non prima della spedizione, tutte non oltre oggi. Il lotto deve essere spedibile sia alla
+  data di spedizione indicata sia oggi: una spedizione retrodatata non può usare un lotto già scaduto.
 * Una richiesta inviata *non si corregge*: si può solo annullare e, se serve, riaprire. Il centro può anche usare
   *Ripeti richiesta*, che apre una nuova richiesta già compilata con i dati di quella esistente.
-* Prima di scrivere un passaggio la dashboard rilegge l'ordine e confronta la versione (`meta.versionId`): se due utenti
-  agiscono insieme, il secondo riceve un conflitto e deve ricaricare.
+* Ogni passaggio porta la versione dell'ordine letta dall'utente (`meta.versionId`); il servizio aggiorna l'ordine con
+  `If-Match`: se due utenti agiscono insieme, il secondo riceve un conflitto (409) e deve ricaricare.
 * Le richieste già *rifiutate* in passato restano visibili e il coordinatore può riaprirle; il rifiuto non esiste più
   come azione.
 
@@ -154,8 +181,148 @@ dello studio. Il PDF della richiesta è disponibile in ogni stato.
 
 == Avvisi email
 
-Al momento *non partono email*: con il backend ridotto alle CRUD FHIR non c'è un punto da cui farle partire. Per
-riattivarle serve un trigger, per esempio una `Subscription` HAPI verso un endpoint che invii il messaggio con i3-mail.
+Le email partono dal servizio (`DrugSupplyNotifier` in `irccs-studio-clinico`, con `EmailService` di i3-mail e lo
+stesso layout delle altre email della piattaforma) *dopo* che la transazione del passaggio è riuscita, in un thread a
+parte: un errore di invio non annulla mai il passaggio e non rallenta la risposta. L'email riporta studio, numero
+della richiesta, centro, farmaci e confezioni, data di consegna desiderata, nota o motivo, alla spedizione i lotti
+(numero, scadenza, confezioni: solo quelli della spedizione in corso), e il link alla richiesta
+(`<app.mail.platform-url>/drug-supply/<studio>/<ordine>`). Nessun dato di pazienti. Lingua: quella
+dell'organizzazione destinataria (`Organization.language`: `en` inglese, `fr` francese, `de` tedesco, altrimenti
+italiano).
+
+[cols="1,2,2"]
+|===
+| Evento | Gestore del farmaco | Centro richiedente
+
+| nuova richiesta | sì | -
+| ordine | - | referente + direttore della farmacia + email della farmacia
+| spedizione | - | referente + direttore della farmacia + email della farmacia + responsabile della ricezione
+| ricezione | sì | -
+| annullo, riapertura | sì | referente + direttore della farmacia + email della farmacia
+|===
+
+*Gestore del farmaco* (farmacovigilanza, farmacista, coordinatore): si configura per studio dalla scheda *Avvisi
+email* della pagina <<gestione-farmaco>> (coordinatore o superadmin). Il servizio salva i destinatari nella risorsa
+`Basic` delle impostazioni dello studio, con l'extension ripetibile
+`http://irccs.pascale.it/fhir/StructureDefinition/drug-supply-notification`, una per destinatario; per gli studi
+configurati prima della pagina legge ancora la stessa extension sul `ResearchStudy`, se le impostazioni non esistono:
+
+[source,json]
+----
+{ "url": "http://irccs.pascale.it/fhir/StructureDefinition/drug-supply-notification",
+  "extension": [
+    { "url": "email", "valueContactPoint": { "system": "email", "value": "farmacovigilanza@esempio.it" } },
+    { "url": "event", "valueCode": "create" },
+    { "url": "event", "valueCode": "receive" } ] }
+----
+
+* destinatario, esattamente uno: `practitioner` (`valueReference` `Practitioner/<id>`), `group` (`valueReference` con
+  `identifier.value` = id del gruppo Keycloak: ricevono tutti i membri) o `email` (`valueContactPoint`, per una casella
+  condivisa);
+* `event` (0..*): `create`, `order`, `ship`, `receive`, `cancel`, `reopen`; se assente valgono gli eventi del gestore
+  (`create`, `receive`, `cancel`, `reopen`).
+
+Voci non valide si ignorano (log WARN con il numero). Se lo studio *non ha voci*, il gestore sono i membri dei gruppi
+associati allo studio (`group_ids`) che appartengono allo sponsor e hanno la capability `internal:manage:drug-supply`
+(log WARN). Un destinatario di tipo gruppo deve essere un gruppo dello sponsor associato allo studio.
+
+*Esito e ritentativi*: ogni avviso lascia una `Communication` (una per evento e per lato, gestore o centro), legata
+all'ordine (`basedOn`), con i destinatari (`Practitioner` o `mailto:`) e l'esito di ciascuno. `completed` se tutte le
+email sono partite; `not-done` con motivo `send-failed` (SMTP) o `no-recipients` (nessun destinatario: va sistemata la
+configurazione). Un job (`irccs.drug-supply.notification.retry-interval`, default 15 minuti) ritenta solo i destinatari
+falliti, fino a 5 tentativi. Gli avvisi si spengono con `irccs.drug-supply.notification.enabled=false`.
+
+[[gestione-farmaco]]
+== Gestione farmaco
+
+Pagina `/drug-supply/<studio>` della dashboard, con sei schede (`?tab=`): *Richieste* (`requests`), *Farmaci e
+lotti* (`lots`), *Ricerca lotto* (`search`), *Avvisi email* (`notifications`), *Distributori* (`distributors`) e *Gestori*
+(`managers`). La vede chi vede la richiesta farmaco
+dello studio (stessa capability `internal:manage:drug-supply`). Il *gestore del farmaco* (sponsor o organizzazione nominata) modifica
+lotti e impostazioni; un *centro partecipante* vede lotti e avvisi in sola lettura e nella ricerca trova solo le
+proprie spedizioni.
+
+*Voce di menu Gestione Farmaco*. Oltre che dalla card dello studio in home, la pagina si raggiunge dalla voce di menu
+*Gestione Farmaco* (`/drug-supply`): elenca gli studi con la richiesta farmaco visibili all'utente (sponsor e centri
+associati, più gli studi di cui la sua organizzazione è gestore nominato, con l'etichetta _Gestore nominato_) con le
+richieste in attesa, e apre la pagina di ciascuno. La voce si abilita come le altre dal form *Gruppi* (o *Profili*),
+sezione _Menu_, che assegna al gruppo il ruolo realm `internal:ui:gestionefarmaco`; serve comunque la capability
+`internal:manage:drug-supply`, senza la quale la pagina rimanda alla home. Il ruolo è nel realm-export; sui realm già
+in esecuzione lo crea `setup/10-keycloak/add-drug-supply-authz.py`.
+
+*Farmaci e lotti*. I farmaci sono quelli delle terapie del disegno dello studio (vedi
+<<Configurare i farmaci richiedibili>>). Per ogni farmaco il coordinatore registra i lotti:
+
+* numero di lotto (unico per farmaco nello studio, senza distinguere maiuscole e spazi), scadenza, *distribuito da*
+  (obbligatorio), *distribuito fino a* (facoltativo: vuoto = finché non scade o finisce), confezioni disponibili
+  (obbligatorie), nota;
+* stato calcolato: valido, scade entro 90 giorni, non ancora distribuito, distribuzione finita, esaurito, scaduto,
+  ritirato;
+* le confezioni disponibili *scalano a ogni spedizione*; se una richiesta spedita viene annullata, le confezioni
+  tornano disponibili *solo se la merce è rientrata* (vedi *Annulla*); i record restano, come annullati, per la
+  ricerca lotto; non si possono portare sotto le confezioni già spedite;
+* un lotto mai spedito si cancella; un lotto già spedito (anche solo in spedizioni poi annullate, merce rientrata
+  compresa) non si cancella e il suo numero non cambia: si *ritira*
+  (e si può riattivare) e resta ricercabile. Ritiro e riattivazione chiedono un *motivo* (es. riferimento al
+  richiamo);
+* ogni operazione sul lotto (creazione, modifica, ritiro, riattivazione, cancellazione) lascia una voce di storia
+  (`Provenance`) con chi, quando e il motivo; un cambio di scadenza è registrato con la data vecchia e la nuova (le
+  spedizioni già fatte conservano la scadenza di allora). Cancellando un lotto mai spedito la sua storia resta:
+  le voci indicano il lotto per studio e numero (identifier) invece che per riferimento, e si aggiunge la voce
+  "cancellato".
+
+Alla *spedizione* il lotto si sceglie solo dall'elenco: compaiono i lotti del farmaco della riga validi nella data di
+spedizione (non scaduti, dentro il periodo di distribuzione, non ritirati) e con confezioni rimaste; gli altri sono
+elencati come esclusi, con il motivo. Un lotto che scade entro 90 giorni mostra un avviso. Il servizio ripete gli
+stessi controlli (`drugSupply.field.batchLot`, `batchLotNotValid`, `batchLotExhausted`, con le confezioni sommate su
+tutte le righe della spedizione), sotto un lock per studio, e copia numero e scadenza dal lotto.
+
+*Prima richiesta suggerita*. Per ogni farmaco il coordinatore può indicare le confezioni della prima richiesta: un
+centro che non ha ancora richieste per lo studio trova la quantità già compilata nel modulo (resta modificabile).
+
+*Ricerca lotto*. Per un richiamo: dato il numero di lotto, elenca ogni spedizione che lo contiene (richiesta, centro,
+data di spedizione e di ricezione, confezioni spedite e ricevute, stato *della spedizione*: in viaggio, ricevuta o
+annullata con l'esito della merce), anche delle richieste annullate o riaperte dopo. I totali di centri e confezioni
+dicono dove si trova il lotto: contano le spedizioni non annullate e quelle annullate con la merce *rimasta al
+centro*; le altre annullate sono contate a parte. Esporta in CSV (separatore `;`, con
+lo stato in testo) e si stampa. Dalla riga del lotto, *Dove è andato* apre la ricerca già compilata. La ricerca è per
+studio e trova i lotti spediti dal registro lotti in poi: le spedizioni registrate prima (lotto scritto a mano) non
+hanno il collegamento al lotto e non compaiono.
+
+[[gestori]]
+*Gestori*. Chi gestisce il farmaco dello studio. Lo sponsor lo è sempre; può *nominare* una o più organizzazioni
+(per esempio una CRO), con una nota sull'ambito della delega, e *revocarle*. Solo lo sponsor nomina e revoca; gli
+altri vedono l'elenco in sola lettura. Un gestore nominato fa tutto quello che fa lo sponsor nella richiesta farmaco
+(ordina, spedisce, annulla, riapre; lotti, distributori, avvisi), tranne nominare altri gestori e fare richieste. Vede lo
+studio *solo* per la richiesta farmaco, *in sola lettura*: non lo modifica né lo cancella, non vede pazienti, CRF né il
+disegno, e lo studio non compare negli altri elenchi (designer, analisi dati, regolatorio): in home ha una card con la
+sola "Gestione farmaco" (gli studi gestiti li dà `GET /fhir/ResearchStudy/drug-supply/managed-studies`). Un *centro
+dello studio non può essere nominato* gestore (422 `drugSupply.field.managerIsCenter`): chi chiede il farmaco non lo
+ordina né lo spedisce a se stesso. La *revoca* chiede conferma e un motivo obbligatorio (422
+`drugSupply.field.managersReason`); i gruppi dell'organizzazione revocata escono dai destinatari degli avvisi nella
+stessa operazione, e all'invio un gruppo che non è più dello sponsor o di un gestore attivo non riceve nulla. La scheda
+mostra lo *storico* di nomine, revoche e cambi di nota (con motivo, chi e per quale organizzazione): le `Provenance`
+del registro delle deleghe portano il tag `drug-supply|drug-supply-manager-history`, cercate per tag (R4 non cerca
+Provenance per attività). Il controllo "è un centro" guarda tutti i sottogruppi dell'organizzazione; se non si può
+verificare la nomina è rifiutata (503). Al contrario, un gruppo di un'organizzazione nominata non si associa allo
+studio come centro (409, prima va revocata la nomina); se il doppio ruolo esistesse comunque, l'organizzazione resta
+centro in tutte le operazioni (pagine, ordini, home). Alla revoca i destinatari di tipo persona o email legati all'organizzazione vanno rivisti a mano nella
+scheda Avvisi email; se la verifica dei gruppi ammessi fallisce all'invio, i destinatari di gruppo sono esclusi. Senza destinatari
+configurati gli avvisi del gestore vanno ai gruppi dello sponsor, non a quelli delle organizzazioni nominate. Il gruppo dei suoi utenti deve
+avere la capability `internal:manage:drug-supply` e la lettura degli studi (`researchstudy:read`, richiesta da Keycloak
+sugli endpoint della richiesta farmaco): senza la seconda la pagina _Gestione Farmaco_ segnala il permesso mancante.
+Nomine e revoche restano nella storia; ogni passaggio di un ordine registra per quale organizzazione ha agito chi lo
+ha fatto (`Provenance.agent.onBehalfOf`). Tra i destinatari degli avvisi si possono scegliere anche i gruppi delle
+organizzazioni nominate.
+
+*Distributori*. Elenco di chi spedisce il farmaco dello studio: nome (unico), tipo (azienda/depositario, CRO,
+farmacia del coordinatore, altro), email, telefono, note. Lo gestisce il coordinatore; il centro vede solo nomi e tipo,
+senza contatti. All'ordine il distributore si sceglie da qui.
+
+*Avvisi email*. Elenco dei destinatari del gestore del farmaco (persona del centro sponsor, gruppo dello sponsor o
+indirizzo email) con gli eventi per ciascuno (vedi <<Avvisi email>>). Solo il coordinatore vede i destinatari. Il coordinatore vede anche gli avvisi non
+partiti dell'ultimo periodo: quelli con invio non riuscito si ritentano da soli, quelli senza destinatario vanno
+corretti nelle impostazioni o nei contatti della richiesta.
 
 == Modello dati FHIR
 
@@ -167,85 +334,245 @@ Una richiesta è un ordine con una o più righe, una per farmaco:
 
 | `Task` (`drug-supply-order`)
 | L'ordine: stato (`status` e `businessStatus`), identificativo progressivo per studio, centro richiedente, studio,
-  dati dei passaggi, gruppi di visibilità (`group_ids`)
+  dati dei passaggi, gruppi di visibilità (`group_ids`). All'ordine il distributore scelto è copiato come
+  `Organization` contenuta `#distributore` (nome, tipo, identifier `http://irccs.pascale.it/fhir/drug-supply/distributor`,
+  telecom), puntata da `Task.owner`; il nome anche nell'extension `drug-supply-distributor`. La riapertura li toglie.
 
 | `SupplyRequest`
 | Una per farmaco: quantità, giacenza, pazienti in trattamento, data desiderata, e la "fotografia" di centro, farmacia e
-  sede di consegna come risorse contenute
+  sede di consegna come risorse contenute. Il farmaco (`itemCodeableConcept`) è la Medication del catalogo: `text` =
+  nome mostrato, coding `http://irccs.pascale.it/fhir/drug-supply/medication\|<id Medication>` e, per compatibilità,
+  `CodeSystem/requestable-drug`. Le righe salvate prima (solo testo) si riconoscono ancora dal testo, se indica un solo
+  farmaco dello studio. Lo study nurse è un `contact` `study-nurse` del centro contenuto, con l'extension
+  `drug-supply-study-nurse` (id del Practitioner).
 
 | `SupplyDelivery`
-| Una spedizione per riga e un record per ogni lotto ricevuto (`partOf` la spedizione, con il lotto in una `Medication`
-  contenuta)
+| Una spedizione per riga e un record per ogni lotto spedito (`partOf` la spedizione, con il lotto in una `Medication`
+  contenuta). Il record del lotto ha lo stato della spedizione (`in-progress` fino alla ricezione, poi `completed`;
+  `abandoned` se annullata, con l'extension `drug-supply-cancel-outcome` = `returned` / `destroyed` / `at-center`) e,
+  alla ricezione, l'extension `drug-supply-received-packages` (confezioni ricevute)
 
 | `Provenance`
-| Chi ha fatto cosa e quando, con la nota o il motivo
+| Chi ha fatto cosa e quando, con la nota o il motivo: per un ordine (target il `Task`) e per un lotto (target la
+  `Medication` del lotto, attività `lot-create`, `lot-update`, `lot-withdraw`, `lot-reactivate`, `lot-delete`)
+
+| `Communication` (`drug-supply-notification`)
+| Esito di un avviso email: evento, destinatari, esito per destinatario, tentativi (vedi <<Avvisi email>>)
+
+| `Medication` (lotto)
+| Un lotto dell'elenco dello studio: `batch.lotNumber` e `batch.expirationDate`, `meta.tag`
+  `http://irccs.pascale.it/fhir/CodeSystem/drug-supply\|drug-supply-lot`, identifier
+  `http://irccs.pascale.it/fhir/drug-supply/lot-of-study/<studio>\|<numero>`, extension `drug-supply-lot-study`
+  (lo studio: `workflow-researchStudy` non è ammessa su `Medication` in R4; i lotti vecchi la cambiano alla prima
+  modifica) e `drug-supply-product` verso la Medication del catalogo, ingrediente copiato; extension `drug-supply-available-from`,
+  `-available-until`, `-packages-total`, `-lot-note`, `-withdrawn-at`; `status` `inactive` = ritirato. I lotti non
+  si leggono da `/fhir/Medication` (letture per id 404, ricerche e storie senza lotti): solo dalla pagina Gestione
+  farmaco, che controlla lo studio.
+
+| `Basic` (impostazioni)
+| Una per studio, con id fisso `drug-supply-settings-<studio>` (due primi salvataggi insieme non creano doppioni):
+  `code` `drug-supply\|drug-supply-settings`, `subject` il `ResearchStudy`, identifier
+  `http://irccs.pascale.it/fhir/drug-supply/settings\|<studio>`; extension `drug-supply-notification` (destinatari) e
+  `drug-supply-first-request` (sotto-extension `drug` = id della Medication, `packages` = confezioni) e
+  `drug-supply-distributor-entry` (sotto-extension `id`, `name`, `type`, `note`, `telecom` email e telefono). Un PUT
+  senza il campo `distributors` lascia i distributori com'erano. Gestori nominati: extension `drug-supply-manager`
+  (sotto-extension `organization` Reference, `note`, `named-at`, `named-by`) e, per ciascuno, un identifier
+  `http://irccs.pascale.it/fhir/drug-supply/manager\|<id Organization>`, con cui la visibilità trova con una ricerca gli
+  studi di cui un'organizzazione è gestore. Un PUT senza `managers` li lascia com'erano; cambiarli spetta solo allo
+  sponsor (403 `drugSupply.managersSponsorOnly`); organizzazione inesistente o lo sponsor stesso: 422
+  `drugSupply.field.manager`. Nomina e revoca scrivono una `Provenance` (attività `manager-add` / `manager-remove`,
+  target lo studio e l'organizzazione).
 |===
 
-La dashboard scrive prima le righe e le consegne, poi il `Task` con il nuovo stato, infine la `Provenance`.
+Il record di un lotto spedito (`SupplyDelivery` con `partOf`) porta l'extension `drug-supply-lot` verso il lotto e
+l'identifier `http://irccs.pascale.it/fhir/drug-supply/lot/<studio>\|<NUMERO>` (maiuscolo, senza spazi): da qui
+la ricerca lotto e il conteggio delle confezioni spedite.
+
+Ogni operazione (nuova richiesta o passaggio) è una sola transazione FHIR scritta dal servizio: ordine, righe,
+consegne e voce di storia vengono salvati tutti insieme o per niente. Il `Task` di una nuova richiesta ha un id scelto
+dal servizio, così righe e storia lo portano già nel legame.
 
 [[backend]]
 == Cosa controlla il backend
 
-Il backend (`irccs-studio-clinico`) non ha endpoint dedicati: espone le CRUD FHIR standard di `Task`, `SupplyRequest`,
-`SupplyDelivery`, `Provenance` e `Medication`. La traduzione tra il modulo e le risorse sta nella dashboard
-(`drugSupplyFhirApi.ts`).
+Le *letture* del centro, e il dettaglio di una richiesta per lo sponsor, sono CRUD FHIR standard (`Task`,
+`SupplyRequest`, `SupplyDelivery`, `Provenance`, `Medication`), con la visibilità di `@SyncAuthFlow`. L'elenco delle
+richieste per lo sponsor e tutte le letture di un gestore nominato passano dal servizio (`GET .../orders`). Le *scritture* passano solo dagli endpoint di `irccs-studio-clinico`
+(`DrugSupplyOrders`):
 
-=== Enforcer su righe e consegne
+[cols="1,3"]
+|===
+| Endpoint | Cosa fa
 
-`SupplyRequestController` e `SupplyDeliveryController` ridefiniscono `create` e `update`: dopo i controlli di
-`@SyncAuthFlow` e prima di salvare, `DrugSupplyEnforcer` verifica che la risorsa sia coerente con l'ordine e con il
-ruolo di chi scrive.
+| `GET /fhir/ResearchStudy/{id}/drug-supply/drugs`
+| Farmaci richiedibili dello studio: le Medication attive collegate alle terapie del suo disegno
 
-* *Contesto di lavoro obbligatorio*: senza un `X-Context-Token` valido la scrittura è rifiutata (403). Il centro di chi
-  scrive è quello del context token, che deve appartenere allo stesso utente del JWT (`sub`).
-* *Legame*: la risorsa deve riferirsi a un ordine `drug-supply-order` esistente dello stesso studio.
-* *Ruolo*: righe e ricezione solo dal centro richiedente; spedizione, annullo e riapertura solo dal coordinatore; lo
-  sponsor non può creare righe per i propri studi.
-* *Stato dell'ordine*: righe nuove solo su ordini *Richiesta*; spedizioni solo su ordini *Ordinata*; lotti ricevuti solo
-  su ordini *Spedita*; annullo prima della consegna; riapertura solo su ordini annullati o rifiutati.
-* *Contenuto*: farmaco del catalogo, richiedibile e non già presente nell'ordine; quantità valide; fotografia di centro e
-  farmacia completa; una sola spedizione per riga; lotti con numero e scadenza. Dopo la creazione righe e consegne sono
-  *immutabili*: si può cambiare solo lo stato, secondo i passaggi del flusso.
+| `GET /fhir/ResearchStudy/{id}/drug-supply/orders`
+| Studio (campi essenziali), ordini, righe e consegne in un `Bundle` `collection`; solo gestore (sponsor o nominato)
 
-Le letture necessarie ai controlli (ordine, studio, righe, consegne, catalogo) usano l'identità di servizio.
+| `GET /fhir/ResearchStudy/{id}/drug-supply/orders/{ordine}`
+| Un ordine con righe, consegne e storia; solo gestore
 
-Gli errori tornano come `OperationOutcome` con la chiave del problema in `issue.details.text`:
+| `GET /fhir/ResearchStudy/drug-supply/managed-studies`
+| Studi di cui l'organizzazione è gestore nominato, con le richieste in attesa
+
+| `POST /fhir/ResearchStudy/{id}/drug-supply/orders`
+| Nuova richiesta (corpo: la bozza del modulo); risposta: il `Task` dell'ordine
+
+| `POST /fhir/ResearchStudy/{id}/drug-supply/orders/{ordine}/{passaggio}`
+| Passaggio `order`, `ship`, `receive`, `cancel` o `reopen` (corpo: i dati del passaggio e `version`, la versione letta)
+
+| `GET` / `POST /fhir/ResearchStudy/{id}/drug-supply/lots`
+| Ruolo dell'utente, farmaci dello studio e lotti con confezioni spedite e rimaste / nuovo lotto (coordinatore)
+
+| `PUT` / `DELETE /fhir/ResearchStudy/{id}/drug-supply/lots/{lotto}`
+| Modifica (il farmaco non cambia) / cancellazione di un lotto mai spedito (`?version=`); coordinatore
+
+| `GET /fhir/ResearchStudy/{id}/drug-supply/orders/{ordine}/notice`
+| `{"failed": true\|false}`: se almeno un avviso email della richiesta non è partito (avviso nel dettaglio; il centro
+  solo per le proprie richieste)
+
+| `POST /fhir/ResearchStudy/{id}/drug-supply/lots/{lotto}/{withdraw\|reactivate}`
+| Ritiro o riattivazione (corpo: `version` e `reason`, obbligatorio); coordinatore
+
+| `GET /fhir/ResearchStudy/{id}/drug-supply/lot-search?lot=`
+| Spedizioni che contengono il lotto (il centro vede solo le proprie)
+
+| `GET` / `PUT /fhir/ResearchStudy/{id}/drug-supply/settings`
+| Destinatari degli avvisi, prime richieste suggerite e distributori (il coordinatore riceve anche gli avvisi non
+  partiti e i gruppi dello sponsor; il centro non vede destinatari né contatti dei distributori) / salvataggio
+  (coordinatore, con `version`)
+|===
+
+[[limiti]]
+=== Limiti noti
+
+* *Una sola istanza del servizio*: numerazione e confezioni dei lotti usano lock in memoria (vedi *Concorrenza*).
+* *Spedizioni prima del registro lotti*: non hanno il collegamento al lotto e la ricerca lotto non le trova; per
+  recuperarle serve uno script che aggiunga l'identifier del lotto ai record già salvati.
+* *Conformità FHIR R4 ereditata dalla piattaforma*: l'extension `group_ids` ha un URL relativo (errore di validazione
+  su tutte le risorse della piattaforma, non solo di questa funzione); "da richiedere" usa `ingredient.isActive`, che in
+  R4 indica principio attivo o eccipiente; la riga della richiesta indica il farmaco con un `CodeableConcept` (coding
+  `drug-supply/medication`) e non con `itemReference`. Da rivedere insieme al resto della piattaforma.
+* *Studio senza sponsor*: nessuno potrebbe gestire le richieste, quindi il servizio le rifiuta (409
+  `drugSupply.study.noSponsor`) e la pagina lo segnala al posto di _Nuova richiesta_. Lo sponsor lo indica un superadmin.
+* Una riga va spedita per intero (nessuna spedizione parziale per farmaco); la prima richiesta suggerita vale per il
+  centro che non ha ancora richieste, non per farmaco; lo sponsor non fa richieste per il proprio centro.
+
+=== Controlli
+
+* *Contesto e capability*: serve un `X-Context-Token` valido con un centro, e la capability
+  `internal:manage:drug-supply` nel gruppo attivo (o superadmin); altrimenti 403.
+* *Studio*: la nuova richiesta solo su uno studio visibile al centro (sponsor o centro associato); lo sponsor non fa
+  richieste per i propri studi.
+* *Ruolo*: ricezione solo dal centro richiedente; ordine, spedizione, annullo e riapertura solo dal coordinatore.
+* *Stato*: nessun salto di stato (stessa tabella dei passaggi della dashboard).
+* *Contenuto*: farmaco tra quelli dello studio e richiedibile, non ripetuto; quantità intere; richiedente, direttore e
+  responsabile della ricezione (e study nurse, se indicato) tra i Practitioner attivi *del centro di chi chiama*
+  (`group_ids` del Practitioner con il gruppo Keycloak dell'organizzazione del contesto attivo, altrimenti 422 sul
+  campo); dati della farmacia completi; all'ordine distributore dell'elenco dello studio (testo libero solo se l'elenco
+  è vuoto; id sconosciuto 422 `drugSupply.field.distributor`); spedizione con almeno un lotto
+  completo (numero, scadenza, confezioni) per ogni riga. Nomi di persone, centro e farmaco li rilegge il servizio, non
+  li prende dal corpo.
+* *Lotti e impostazioni*: modifiche solo dal coordinatore (403 `drugSupply.role`); lotto duplicato 409
+  `drugSupply.lot.duplicate`; lotto già spedito non cancellabile 409 `drugSupply.lot.shipped`; campi non validi 422
+  (`drugSupply.field.lotDrug`, `lotNumber`, `lotExpiry`, `lotAvailableFrom`, `lotAvailableUntil`, `lotPackages`,
+  `lotPackagesBelowShipped`, `lotNumberShipped`, `recipient`, `recipientEvents`, `firstRequest`, `distributorEntry`); versione vecchia
+  409 `drugSupply.conflict`.
+* *Date*: fuori sequenza o nel futuro 422 (`drugSupply.field.orderedAt`, `shippedAt`, `receivedAt`).
+* *Ricezione e annullo*: confezioni ricevute non valide (negative o più di quelle spedite) 422
+  `drugSupply.field.receivedPackages`; discrepanza senza nota 422 `drugSupply.field.receiptNotes`; annullo di una
+  richiesta spedita senza esito della merce 422 `drugSupply.field.cancelOutcome`; ritiro o riattivazione di un lotto
+  senza motivo 422 `drugSupply.field.lotReason`.
+* *Farmaco del catalogo già usato*: se ha lotti o righe di richiesta, cambiare dosaggio o forma o cancellarlo è
+  rifiutato (409 `drugSupply.medication.inUse`); il nome si può correggere. Per una confezione diversa si crea un
+  farmaco nuovo. Unità e forme scritte in modo diverso ma equivalenti (es. `µg`/`mcg`/`ug`, forma solo testo che
+  riceve il codice EDQM) restano lo stesso prodotto. Letto per id, il farmaco usato porta il tag di sola lettura
+  `drug-supply-in-use` (non si salva): la pagina Farmaci blocca subito dosaggio e forma.
+* *Quantità*: numeri interi; un decimale (es. 2.5 confezioni) è rifiutato, non arrotondato.
+* *Concorrenza*: `If-Match` sulla versione dell'ordine (409); numero progressivo assegnato sotto un lock per studio;
+  spedizioni, annulli e operazioni sui lotti dello stesso studio passano da un unico lock, così le confezioni rimaste
+  non si superano. I lock valgono per *una sola istanza del servizio*: prima di scalare su più istanze (es. Swarm con
+  repliche) numerazione e confezioni vanno spostate su un contatore salvato su FHIR con `If-Match`. Le letture per il
+  numero, l'elenco del gestore e le confezioni spedite vanno a pagine, senza limite di una sola ricerca.
+* *Integrità*: un 409 di HAPI per una risorsa ancora referenziata torna come `drugSupply.referenced`, non come
+  conflitto di modifica.
+* *Storia*: la `Provenance` la scrive il servizio, con nome e subject Keycloak dal token del chiamante.
+* *Audit trail*: ogni scrittura (richieste, passaggi, lotti, impostazioni, nomine) è un `AuditEvent` di tipo
+  `transaction` a nome dell'utente. Anche i tentativi rifiutati (403: ruolo, capability, studio non visibile, scritture
+  dirette, cancellazione massiva, cambio di sponsor) sono registrati, con esito `4` e il motivo
+  (`DrugSupplyRefusalAudit`). Le consultazioni no: queste risorse non sono tra i tipi sensibili della piattaforma. Gli
+  `AuditEvent` si scrivono solo con l'audit acceso (`AUDIT_TRAIL_ENABLED=true`); la storia `Provenance` sempre.
+
+=== Scritture dirette bloccate
+
+* `SupplyRequest` e `SupplyDelivery`: create, update, delete e `$bulk_delete` rifiutati sempre (403
+  `drugSupply.useEndpoint`).
+* `Task` con codice `drug-supply-order` e `Provenance` della storia di un ordine: rifiutati in creazione, modifica e
+  cancellazione; gli altri Task e Provenance sono invariati. Anche `$bulk_delete` è rifiutato se la ricerca comprende
+  almeno un ordine o una voce di storia, o se usa `_include`/`_revinclude`: lo controlla un filtro sulla richiesta (`DrugSupplyBulkDeleteGuard`), perché
+  per chi non è superadmin la cancellazione massiva non passa dal controller.
+* `Medication` dei lotti: create, update, delete e `$bulk_delete` rifiutati (403 `drugSupply.useEndpoint`) e
+  nascosti in lettura (anche negli `_include` delle ricerche di `Provenance`); le ricerche di `Medication` escludono
+  i lotti già nella query (`_tag:not`), così totali e conteggi sono giusti; il catalogo dei farmaci è invariato (salvo il blocco di dosaggio e forma dei farmaci usati).
+* `Provenance` con un'attività della richiesta farmaco o con target un ordine, anche come URL assoluto
+  (`http://…/Task/<id>`): rifiutate. Rifiutate anche quelle con il tag del
+  registro delle deleghe, che mostra solo le voci scritte dal servizio. Le impostazioni (`Basic`) non hanno una rotta
+  diretta; il servizio riconosce solo la risorsa con l'id fisso dello studio.
+* L'import di uno studio (`/fhir/Bundle/import`) rifiuta bundle che contengono risorse della richiesta farmaco.
+
+Le letture interne ai controlli usano l'identità di servizio; la transazione è tracciata nell'audit a nome del
+chiamante.
+
+Gli errori tornano come `OperationOutcome`, con una issue per chiave in `issue.details.text` (la prima è il codice
+dell'errore, le altre gli altri campi non validi):
 
 [cols="1,2,2"]
 |===
 | HTTP | Significato | Esempi
 
 | 403
-| contesto mancante o ruolo non consentito
-| `drugSupply.context`, `drugSupply.role`, `drugSupply.sponsorCannotRequest`
+| contesto, capability o ruolo mancanti; scrittura diretta
+| `drugSupply.context`, `drugSupply.capability`, `drugSupply.role`, `drugSupply.sponsorCannotRequest`,
+  `drugSupply.study.notVisible`, `drugSupply.useEndpoint`
 
 | 409
-| passaggio non consentito nello stato attuale dell'ordine
-| `drugSupply.state`
+| passaggio non consentito nello stato attuale, o ordine cambiato nel frattempo
+| `drugSupply.state`, `drugSupply.conflict`, `drugSupply.study.noSponsor`
 
 | 422
-| risorsa non valida o modifica di un campo immutabile
-| `drugSupply.link`, `drugSupply.immutable`, `drugSupply.field.duplicateDrug`, `drugSupply.field.batches`
+| dati non validi
+| `drugSupply.field.*`, `drugSupply.payload`
 
 | 404
-| risorsa da aggiornare inesistente
-| `drugSupply.notFound`
+| ordine o studio inesistente
+| `drugSupply.notFound`, `drugSupply.study.notFound`
 |===
-
-=== Cosa non è controllato
-
-* Il `Task` dell'ordine: creazione, cambi di stato (incluso l'ordine al distributore, che scrive solo il `Task`) e numero
-  progressivo sono decisi dalla dashboard. Due richieste contemporanee dello stesso studio possono avere lo stesso numero.
-* La cancellazione di `SupplyDelivery` e `SupplyRequest` (la riapertura elimina le spedizioni abbandonate).
-* La `Provenance`, oltre alla visibilità.
-* L'atomicità: le scritture sono una per risorsa, senza transazione e senza `If-Match` sul server.
 
 == Infrastruttura
 
 * `httpd` (`httpd-config/irccs.conf`): instrada `/SupplyRequest`, `/SupplyDelivery`, `/Provenance`, `/Task` e `/Medication`
   verso `irccs-studio-clinico:8080/fhir/<Risorsa>`. Senza queste righe le chiamate del frontend non raggiungono il servizio.
   Lo stesso instradamento serve sullo staging usato dalla build di sviluppo.
-* Policy enforcer: le risorse sono coperte dai ruoli Keycloak delle risorse FHIR (`supplyrequest:*`, `supplydelivery:*`,
-  `provenance:*`, `task:*`, `medication:*`), che vanno presenti nel realm e assegnati ai gruppi.
+* Policy enforcer: le letture sono coperte dai ruoli Keycloak delle risorse FHIR (`supplyrequest:read`,
+  `supplydelivery:read`, `provenance:read`, `task:read`, `medication:read`, ...). Gli endpoint del servizio sono nella
+  risorsa *Drug Supply Study Resource* (URI `drugs`, `orders`, `orders/{id}`, `orders/{id}/{id}` anche per `notice`,
+  `lots`, `lots/{id}`, `lots/{id}/{id}`, `lot-search`, `settings`, `managed-studies`; scope GET, POST, PUT
+  e DELETE; permission con la *Read ResearchStudy Policy*): sul realm in esecuzione si crea o si aggiorna (URI e
+  scope mancanti) con `setup/10-keycloak/add-drug-supply-authz.py` (idempotente, `--dry-run`).
+* Email: SMTP di `irccs-studio-clinico` (`quarkus.mailer.*`, le stesse delle email SAE) e `app.mail.platform-url` per
+  il link nella email.
 * Versioni minime: `irccs-common` 27.2.2 (permesso live, context token legato al JWT), `irccs-microservice-auth` 27.2.2
   (emette il context token con `sub`), `irccs-studio-clinico` con l'enforcer.
+* Gestori nominati (CRO): *nessuna modifica a `irccs-common`*. La visibilità di piattaforma (sponsor e centri
+  associati) resta com'è; un gestore nominato non legge le risorse della richiesta farmaco dalle CRUD FHIR, ma dagli
+  endpoint di `irccs-studio-clinico`, che controllano il ruolo e leggono col service account (a pagine, senza gli id dei
+  gruppi e con i soli campi essenziali dello studio):
+  `GET /fhir/ResearchStudy/{id}/drug-supply/orders` (studio, ordini, righe, consegne), `GET .../orders/{ordine}`
+  (anche la storia), `GET /fhir/ResearchStudy/drug-supply/managed-studies` (studi gestiti, per la home); il registro
+  delle deleghe arriva con `settings`. Gli URI `orders/{id}` e `managed-studies` sono aggiunti alla *Drug Supply Study
+  Resource* nel realm-export e in `setup/10-keycloak/add-drug-supply-authz.py` (da rieseguire sul realm in
+  esecuzione). Lo sponsor di uno studio (`ResearchStudy.sponsor`) lo cambia solo il superadmin (403
+  `researchStudy.sponsorChange`), anche quando uno studio senza sponsor lo riceve; se lo sponsor attuale non si
+  riesce a leggere l'aggiornamento è rifiutato (503): dallo sponsor dipendono visibilità dei pazienti e gestione del farmaco. Il dialogo di
+  nomina elenca al massimo 500 organizzazioni.
