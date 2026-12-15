@@ -128,6 +128,18 @@ Gestisce i **protocolli degli studi clinici**, incluse le fasi di arruolamento, 
 
 Motore dei report di **Analisi Dati** (API `/explore`, instradate da httpd). Tiene allineato a HAPI il read model `explore` (schema Postgres nel DB di HAPI, `postgres-hapi-fhir`) e ne possiede le migrazioni Flyway. Prima stava in studio-clinico.
 
+=== irccs-microservice-regolatorio
+
+[cols="1,3"]
+|===
+|Container |`irccs-regolatorio`
+|Immagine |`nexus.infocube.it/org.quarkus/irccs-microservice-regolatorio:${IRCCS_REGOLATORIO_VERSION}`
+|Porta esposta |— (solo rete interna)
+|Config |`microservice-config/application.properties`, più `regolatorio.env` (chiave `IRCCS_REGULATORY_KEY`, condivisa solo con HAPI)
+|===
+
+Gestisce il **flusso regolatorio** degli studi (API `/fhir/regulatory`): modelli, percorsi di studio e di centro, documenti e verifica. Le risorse sono protette su HAPI dall'interceptor regolatorio. Vedi xref:flusso-regolatorio.adoc[Flusso regolatorio degli studi].
+
 === irccs-microservice-anagrafica-pazienti
 
 [cols="1,3"]

@@ -66,7 +66,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (container_name) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId=\"$userEmail\" [$__interval]))",
+          "expr": "sum by (container_name) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|regolatorio|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId=\"$userEmail\" [$__interval]))",
           "legendFormat": "{{container_name}}",
           "refId": "A"
         }
@@ -104,7 +104,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId=\"$userEmail\"",
+          "expr": "{container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|regolatorio|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId=\"$userEmail\"",
           "refId": "A"
         }
       ],
@@ -148,7 +148,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(20, sum by (userId) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId!=\"\" [$__range])))",
+          "expr": "topk(20, sum by (userId) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|regolatorio|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId!=\"\" [$__range])))",
           "legendFormat": "{{userId}}",
           "refId": "A",
           "instant": true
@@ -180,7 +180,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "topk(10, sum by (userId) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId!=\"\" [$__interval])))",
+          "expr": "topk(10, sum by (userId) (count_over_time({container_name=~\"irccs-(auth|anagrafica-pazienti|centro-ricerca|studio-clinico|analytics|regolatorio|practitioner|clinical-reasoning|tac|patient-interview|notification|webpush|zammad)\"} | json userId=\"mdc.userId\" | userId!=\"\" [$__interval])))",
           "legendFormat": "{{userId}}",
           "refId": "A"
         }

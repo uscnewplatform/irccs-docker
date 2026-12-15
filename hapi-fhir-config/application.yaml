@@ -211,7 +211,7 @@ hapi:
     # (hapi-fhir-config/interceptors/audit-partition-interceptor.jar). La partizione AUDIT
     # va creata una tantum dopo il primo avvio: setup/50-audit/setup_audit_partition.sh <host>.
     # Vedi irccs-common/hapi-audit-interceptor/README.md.
-    custom-bean-packages: org.irccs.hapi.audit
+    custom-bean-packages: org.irccs.hapi.audit,org.irccs.hapi.regulatory
 
     # comma-separated list of fully qualified interceptor classes.
     # classes listed here will be fetched from the Spring context when combined with 'custom-bean-packages',
@@ -219,7 +219,7 @@ hapi:
     # AuditPartitionInterceptor: instrada gli AuditEvent sulla partizione AUDIT.
     # AuditEventAppendOnlyInterceptor: nega update/delete/expunge sugli AuditEvent (immodificabilita').
     # AuditEventHashChainInterceptor: catena di hash tamper-evidence fra AuditEvent consecutivi.
-    custom-interceptor-classes: org.irccs.hapi.audit.AuditPartitionInterceptor,org.irccs.hapi.audit.AuditEventAppendOnlyInterceptor,org.irccs.hapi.audit.AuditEventHashChainInterceptor
+    custom-interceptor-classes: org.irccs.hapi.audit.AuditPartitionInterceptor,org.irccs.hapi.audit.AuditEventAppendOnlyInterceptor,org.irccs.hapi.audit.AuditEventHashChainInterceptor,org.irccs.hapi.regulatory.RegulatoryTagInterceptor
 
     # Threadpool size for BATCH'ed GETs in a bundle.
     #    bundle_batch_pool_size: 10
