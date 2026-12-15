@@ -101,6 +101,9 @@ Le voci di menu sono governate dai ruoli di interfaccia:
 * *Regolatorio* (`internal:ui:regolatorio`): elenco degli studi con percorso, dettaglio di studio e di centro;
 * *Back Office → Modelli regolatori* (`internal:ui:modelliregolatori`): elenco ed editor dei modelli.
 
+La dashboard mostra le due voci solo se il gruppo attivo ha anche i permessi delle API: *Regolatorio* richiede
+`internal:regulatory:read`, *Modelli regolatori* `internal:regulatory:templates` oppure `manage` (sola lettura).
+
 Profili tipici:
 
 [cols="2,3"]
@@ -170,8 +173,8 @@ Lo stato si calcola dai documenti correnti, alla data di oggi:
 
 | Soddisfatto | c'è un documento accettato senza scadenza o con scadenza oltre 60 giorni
 | In scadenza | il documento accettato scade entro 60 giorni
-| In verifica | nessun documento accettato valido, almeno uno in verifica
-| Scaduto | i documenti accettati sono tutti scaduti
+| In verifica | nessun documento accettato valido, almeno uno in verifica non scaduto
+| Scaduto | i documenti accettati sono tutti scaduti, oppure quelli in verifica sono gia' scaduti
 | Rifiutato | ci sono solo documenti rifiutati
 | Mancante | nessun documento (o, per i requisiti senza file, nessuna data registrata)
 | Non applicabile | segnato dall'ufficio con motivo
@@ -191,10 +194,18 @@ applicabile" non conta.
 | Completezza | Quando
 
 | Con scaduti | almeno un requisito scaduto
-| In verifica | almeno un requisito in verifica
+| Incompleto | nessuno scaduto, ma almeno un requisito non soddisfatto e non in verifica
+| In verifica | tutto caricato: i non soddisfatti sono solo in verifica
 | Completo | tutti soddisfatti o in scadenza
-| Incompleto | altrimenti
 |===
+
+La completezza dello *studio* (`Viste.Studio.completezza`) e' la peggiore tra quella dei documenti di studio e
+quella dei centri visibili al chiamante. Se il modello ha requisiti di centro obbligatori e non esiste ancora
+nessun centro, lo studio e' `INCOMPLETO` e `fasiSenzaCentri` elenca le fasi che aspettano il primo centro.
+
+Al caricamento un PDF che chiede una password di apertura o che non si apre (danneggiato) e' rifiutato con 400
+(controllo con PDFBox, `ControlloPdf`); le sole restrizioni di stampa/copia sono accettate. Il percorso si avvia
+solo su uno studio principale (`identifier` = `PatientJourney`): sui rami risponde 400.
 
 == Registro e audit trail
 
@@ -348,7 +359,7 @@ Gli errori tornano come JSON `{"messaggio": "..."}`:
 |===
 | HTTP | Significato
 
-| 400 | dati non validi (file non PDF o oltre 50 MB, motivazione o data mancante, scadenza prima dell'inizio validità...)
+| 400 | dati non validi (file non PDF o oltre 50 MB, PDF con password di apertura o danneggiato, motivazione o data mancante, scadenza prima dell'inizio validità, avvio del percorso su un ramo dello studio...)
 | 403 | operazione non consentita con il gruppo di lavoro attivo
 | 404 | elemento inesistente o non visibile
 | 409 | conflitto di stato (versione pubblicata, studio con percorso già avviato, centro già presente, documento non in
