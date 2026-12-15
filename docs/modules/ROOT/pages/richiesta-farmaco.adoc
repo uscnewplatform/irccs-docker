@@ -307,7 +307,8 @@ Provenance per attività). Il controllo "è un centro" guarda tutti i sottogrupp
 verificare la nomina è rifiutata (503). Al contrario, un gruppo di un'organizzazione nominata non si associa allo
 studio come centro (409, prima va revocata la nomina); se il doppio ruolo esistesse comunque, l'organizzazione resta
 centro in tutte le operazioni (pagine, ordini, home). Alla revoca i destinatari di tipo persona o email legati all'organizzazione vanno rivisti a mano nella
-scheda Avvisi email; se la verifica dei gruppi ammessi fallisce all'invio, i destinatari di gruppo sono esclusi. Senza destinatari
+scheda Avvisi email; se all'invio Keycloak non risponde, i gruppi
+da verificare non ricevono subito ma l'avviso resta da ritentare, e a ogni ritentativo si ricontrolla chi è ammesso. Senza destinatari
 configurati gli avvisi del gestore vanno ai gruppi dello sponsor, non a quelli delle organizzazioni nominate. Il gruppo dei suoi utenti deve
 avere la capability `internal:manage:drug-supply` e la lettura degli studi (`researchstudy:read`, richiesta da Keycloak
 sugli endpoint della richiesta farmaco): senza la seconda la pagina _Gestione Farmaco_ segnala il permesso mancante.
