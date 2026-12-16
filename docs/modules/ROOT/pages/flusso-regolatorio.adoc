@@ -126,7 +126,11 @@ Profili tipici:
 
 Da *Back Office → Modelli regolatori* si crea un modello (titolo, fasi, requisiti) e lo si salva come bozza. Per ogni
 requisito si indicano: livello (*Studio* o *Centro*), *Obbligatorio*, *File* (se no, il requisito chiede una data),
-*Per persona*, *Verifica*, *Scade*, *Scadenza blocca*, *Derogabile*.
+*Per persona*, *Verifica*, *Scade*, *Scadenza blocca*, *Derogabile* e un eventuale *Termine* di consegna.
+
+Il modello puo' dichiarare delle *condizioni* si'/no (es. "Studio di Fase 1"): un requisito puo' essere obbligatorio
+*sempre*, *facoltativo* o *solo se* una condizione e' vera per lo studio. Le risposte si danno all'avvio del percorso
+e si cambiano dopo con *Modifica condizioni* (permesso `manage`). *Elimina bozza* toglie una bozza mai pubblicata.
 
 *Pubblica versione N* rende la versione utilizzabile per i percorsi e la congela; *Nuova versione* apre una nuova
 bozza a partire da quella pubblicata (una sola bozza per modello).
@@ -138,11 +142,19 @@ osservazionale su farmaco). Sono *DA VALIDARE* dall'ufficio sperimentazioni prim
 
 Da *Regolatorio* si vede l'elenco degli studi con percorso, con modello, completezza ed etichetta
 vincolante/documentale. Sotto, la sezione richiudibile *Studi senza percorso* elenca i soli studi principali senza
-percorso: su ogni riga si sceglie il modello (solo versioni pubblicate) e si preme *Avvia*.
+percorso: su ogni riga si sceglie il modello (solo versioni pubblicate), si spuntano le condizioni vere e si preme
+*Avvia*. *Annulla percorso* (permesso `manage`, motivo obbligatorio) toglie un percorso avviato per errore, solo
+finche' non contiene documenti (anche sostituiti), date, persone o requisiti non applicabili: lo studio torna tra
+quelli senza percorso.
 
 Il dettaglio dello studio mostra i *Documenti di studio* per fase e l'elenco dei *Centri* con avanzamento e cose da
 fare (da verificare, mancanti, rifiutati, scaduti). *Aggiungi centro* sceglie un'organizzazione e crea i requisiti di
-centro del modello. Il referente di centro vede solo il proprio centro e i documenti di studio in sola lettura.
+centro del modello. Il referente di centro vede solo il proprio centro e i documenti di studio in sola lettura; per
+questo la dashboard gli mostra la completezza "per il tuo centro" ("per i tuoi centri" se ne ha piu' d'uno),
+calcolata dal servizio sui requisiti di studio e sui soli centri visibili. Il superadmin vede sempre la completezza
+dell'intero studio.
+I requisiti obbligatori solo con una condizione falsa per lo studio stanno nel riquadro *Non richiesti per questo
+studio*: non contano, ma si possono caricare.
 
 Da ogni requisito si apre il pannello con le versioni dei documenti e le azioni consentite: *Carica* / *Carica nuova
 versione*, *Accetta*, *Rifiuta*, *Scarica*, *Non applicabile* / *Ripristina*, *Registra data*, *Persone*, *Registro*.
@@ -185,7 +197,27 @@ quella UTC del container):
 | Rifiutato | ci sono solo documenti rifiutati
 | Mancante | nessun documento (o, per i requisiti senza file, nessuna data registrata)
 | Non applicabile | segnato dall'ufficio con motivo
+| In ritardo | mancante o rifiutato con il termine di consegna superato
 |===
+
+*Termini di consegna*. Un requisito con `termineGiorni` e `termineDa` va consegnato entro N giorni da una data di
+partenza: l'avvio (`termineDa` = `@avvio`: `Task.authoredOn` del percorso per i requisiti di studio, del `Task` del
+centro per quelli di centro) oppure la data evento del requisito senza file con quel titolo, cercato prima nello stesso
+centro e poi tra i requisiti di studio. Il termine (`Viste.Requisito.termine`) e' nullo finche' la data di partenza
+non c'e'; `partenzaEsclusa` e' vero se il requisito di partenza, senza data, e' non applicabile o obbligatorio solo
+con una condizione falsa (il termine non arrivera'). La partenza non precede il momento in cui il requisito e' dovuto:
+per un requisito di centro con partenza da una data di studio, al piu' presto l'`authoredOn` del `Task` del centro; per
+un requisito `soloSe`, al piu' presto il primo giorno in cui la condizione e' stata vera; se la partenza si sposta,
+`Viste.Requisito.dovutoDal` porta il giorno da cui si conta (subextension `since` della risposta,
+assente = avvio del percorso). Solo un requisito richiesto per lo studio va `IN_RITARDO` e solo per quello si segna
+la consegna oltre il termine. Un documento in verifica conta gia'
+come consegnato. La *prima* consegna oltre il termine (nessun documento precedente della stessa persona, se non
+rifiutato) soddisfa il requisito ma e' segnata: extension `late-delivery` sul `DocumentReference`
+(`Viste.Documento.oltreTermine`) e voce di registro `oltre-termine` con la data del termine in `dopo`. Per i requisiti
+senza file, alla prima registrazione di una data evento successiva al termine, si scrive la voce `oltre-termine` e
+l'extension `regulatory-late-event` sul `Task` (`Viste.Requisito.registrataOltreTermine`). La
+dashboard mette nella scheda "In scadenza" i requisiti da consegnare entro 7 giorni. Il termine e' al massimo di 3650
+giorni.
 
 Per i requisiti *senza file* basta registrare la data dell'evento (con nota facoltativa). Per i requisiti *per
 persona* vale lo stato peggiore tra le persone indicate: il requisito è soddisfatto solo se ognuna ha un documento
@@ -193,14 +225,15 @@ valido.
 
 === Completezza
 
-La completezza di studio e di centro considera solo i requisiti *obbligatori e applicabili*: un requisito "non
-applicabile" non conta.
+La completezza di studio e di centro considera solo i requisiti *obbligatori per lo studio e applicabili*: un
+requisito "non applicabile", o obbligatorio solo con una condizione falsa per lo studio (`richiesto` = false), non
+conta.
 
 [cols="1,3"]
 |===
 | Completezza | Quando
 
-| Con scaduti | almeno un requisito scaduto
+| Con scaduti (o in ritardo) | almeno un requisito scaduto o in ritardo sul termine
 | Incompleto | nessuno scaduto, ma almeno un requisito non soddisfatto e non in verifica
 | In verifica | tutto caricato: i non soddisfatti sono solo in verifica
 | Completo | tutti soddisfatti o in scadenza
@@ -216,8 +249,9 @@ solo su uno studio principale (`identifier` = `PatientJourney`): sui rami rispon
 
 == Registro e audit trail
 
-Ogni operazione (caricamento, sostituzione, download, accettazione, rifiuto, avvio del percorso, aggiunta di un centro,
-non applicabile, ripristino, data evento, persone, operazioni sui modelli) scrive una voce nel *registro
+Ogni operazione (caricamento, sostituzione, download, accettazione, rifiuto, avvio e annullamento del percorso
+(`annulla-percorso`, con motivo), condizioni (`condizioni`), aggiunta di un centro, non applicabile, ripristino, data
+evento, persone, operazioni sui modelli compresa `elimina-bozza`) scrive una voce nel *registro
 regolatorio*: chi, quando, cosa, oggetto FHIR, valore precedente e nuovo, motivazione. Il registro si consulta per
 requisito (dal pannello del requisito) e per l'intero studio (solo ufficio).
 
@@ -304,12 +338,23 @@ l'interceptor. Per questo ogni query che restituisce contenuto esclude le risors
 | Risorsa | Contenuto
 
 | `PlanDefinition`
-| Il modello (una risorsa per versione): fasi e requisiti previsti, stato bozza/pubblicato, numero di versione
+| Il modello (una risorsa per versione): fasi e requisiti previsti, stato bozza (`draft`), pubblicato (`active`) o
+  bozza eliminata (`retired`, non piu' elencata ne' leggibile dall'API, ma letta dai percorsi), numero di versione,
+  condizioni (extension `regulatory-condition`, `valueString`). Le scritture usano `If-Match` sulla versione letta.
+  Sul requisito, oltre alle regole: `onlyIf`, `deadlineDays`, `deadlineFrom`
 
 | `Task`
 | Percorso dello studio, percorso di ogni centro, fasi e requisiti, in gerarchia. Il percorso porta il modello di
-  origine con la versione (`template`) e l'extension `binding`. Sul requisito: non applicabile con motivo, data evento,
-  persone
+  origine con la versione (`template`), l'extension `binding`, `authoredOn` (data di avvio; sul `Task` del centro la
+  data di aggiunta) e le risposte alle condizioni (`regulatory-condition-answer` con `name`, `value` e, se e' stata vera almeno una volta,
+  `since`). Sul requisito:
+  non applicabile con motivo, data evento, persone. Tutte le modifiche ai `Task` usano `If-Match`: un'operazione in
+  corso mentre il percorso viene annullato fallisce con 409 invece di riattivarne una parte. Un percorso annullato
+  resta con tutti i suoi `Task` in stato `cancelled`: e' ignorato dalle viste ma il registro dello studio li legge
+  ancora. Si annulla solo un percorso senza storia sui requisiti. Riavviandolo, il `Task` del percorso (e dei centri)
+  mantiene l'id e porta il numero di avvio (extension `regulatory-start-number`); fasi e requisiti prendono id nuovi
+  (`...-a2-s0-r1`), cosi' una pagina rimasta aperta su un requisito del percorso annullato riceve 404. Il giorno da
+  cui una condizione e' vera (`since`) resta il primo anche se la condizione torna falsa e poi vera
 
 | `DocumentReference`
 | Il documento: requisito, stato di verifica, chi ha caricato, impronta SHA-256, validità, persona; le versioni sono
@@ -339,15 +384,21 @@ L'autorizzazione è fatta dal servizio secondo i ruoli <<_ruoli_e_permessi,sopra
 | POST | `/templates` | nuovo modello (bozza)
 | GET | `/templates/{id}` | dettaglio di un modello
 | PUT | `/templates/{id}` | modifica di una bozza
+| DELETE | `/templates/{id}` | eliminazione di una bozza (204; 409 su una versione pubblicata)
 | POST | `/templates/{id}/publish` | pubblicazione della versione
 | POST | `/templates/{id}/new-version` | nuova bozza da una versione pubblicata
 | POST | `/templates/defaults` | caricamento dei modelli iniziali
 | GET | `/studies` | studi con percorso visibili all'utente
 | GET | `/studies/{studio}/track` | percorso dello studio (requisiti di studio e centri)
-| POST | `/studies/{studio}/track` | avvio del percorso, corpo `{"templateId": ...}`
+| POST | `/studies/{studio}/track` | avvio del percorso, corpo `{"templateId": ..., "conditions": [...]}` (condizioni
+  vere; facoltativo)
+| POST | `/studies/{studio}/track/cancel` | annullamento di un percorso vuoto, corpo `{"motivo": ...}` (409 se contiene
+  gia' qualcosa o se sui requisiti ci sono gia' voci di registro)
+| PUT | `/studies/{studio}/conditions` | risposte alle condizioni, corpo `{"conditions": [...]}` (le vere)
 | POST | `/studies/{studio}/centers` | aggiunta di un centro, corpo `{"organizationId": ...}`
 | GET | `/studies/{studio}/centers/{centro}` | percorso di un centro
-| GET | `/studies/{studio}/log` | registro dell'intero studio (solo ufficio)
+| GET | `/studies/{studio}/log` | registro dell'intero studio (solo ufficio), anche di un percorso annullato; vuoto
+  per uno studio che non ha mai avuto un percorso
 | POST | `/requirements/{id}/documents` | caricamento, `multipart/form-data`: `file`, `dataEmissione`, `validoDal`,
   `scadenza`, `persona`, `sostituisce` (date `aaaa-mm-gg`)
 | GET | `/requirements/{id}/log` | registro del requisito e dei suoi documenti
