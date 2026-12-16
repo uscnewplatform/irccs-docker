@@ -259,6 +259,13 @@ Il registro è proprio della funzione e *sempre attivo*, indipendente dal modulo
 Le voci sono risorse `Basic` che nessuno può modificare o cancellare, nemmeno il servizio regolatorio con la chiave:
 l'interceptor HAPI rifiuta update, delete ed expunge sulle voci di registro.
 
+Ogni operazione scrive le sue voci *nella stessa transazione FHIR* che modifica percorso, requisito, documento o
+modello: o l'operazione e le sue voci, o niente. Un guasto a metà non lascia operazioni senza traccia. L'id della voce
+deriva da oggetto e numero di sequenza (`reg-log-<sha256>`), quindi due voci con lo stesso numero non possono esistere:
+se due operazioni sullo stesso oggetto si incrociano, la seconda trova la voce già scritta (immutabile) e fallisce per
+intero con 409. Le voci di una risorsa creata nella stessa transazione la riferiscono con il suo `urn:uuid`, che HAPI
+sostituisce con l'id definitivo. L'audit della piattaforma riceve le voci solo dopo che la transazione è riuscita.
+
 Il download scrive la voce *prima* di restituire il file: un download non registrato non avviene.
 
 In più, ogni voce di registro genera un `AuditEvent` nell'audit trail della piattaforma, tramite `auditAccess` di
@@ -485,8 +492,6 @@ In `pascale-local` la funzione è opzionale e additiva: si attiva aggiungendo `d
 
 == Limiti noti
 
-* *Registro non atomico*: la voce di registro si scrive subito dopo l'operazione, non nella stessa transazione. Un
-  guasto tra le due lascia l'operazione senza voce. Da risolvere prima dell'uso su studi veri.
 * *Studi del gruppo*: `irccs-studio-clinico` trova gli studi del gruppo attivo tramite i `group_ids` e l'identificativo
   dell'organizzazione; un'organizzazione senza identificativo è un caso da verificare.
 * *Fughe residue* di conteggi, id e inferenze per chi è già nella rete (vedi <<isolamento>>).
