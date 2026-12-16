@@ -476,8 +476,9 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/fhir/PlanDefiniti
 
 . Creare i ruoli Keycloak sui realm già installati:
   `ADMIN_PASS=... python3 setup/10-keycloak/add-regulatory-roles.py` (ripetibile, `--dry-run` disponibile, non
-  assegna nulla). In locale: `setup/install_regulatory_roles.py` di `pascale-local`.
-. Assegnare i ruoli ai gruppi secondo i profili (ufficio, referenti di centro, amministratore dei modelli).
+  assegna nulla). Va rilanciato anche dove i ruoli ci sono già: imposta la categoria, senza la quale il form dei
+  gruppi mostra spente le caselle di un ruolo assegnato da Keycloak. In locale: `setup/install_regulatory_roles.py` di `pascale-local`.
+. Assegnare i permessi da *Back Office → Gruppi*, riquadro _Regolatorio_, secondo i profili (ufficio, referenti di centro, amministratore dei modelli).
   Servono anche `internal:read:group` (_Il proprio team_ nel form del gruppo) e un profilo con la lettura di
   `ResearchStudy` (es. `All Resource`): senza, l'ufficio non vede gli studi da avviare. Gli utenti devono rientrare.
 . Da *Back Office → Modelli regolatori*, *Carica modelli iniziali*, e far validare le bozze all'ufficio regolatorio
