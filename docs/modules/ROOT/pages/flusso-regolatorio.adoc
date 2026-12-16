@@ -354,7 +354,8 @@ l'interceptor. Per questo ogni query che restituisce contenuto esclude le risors
   ancora. Si annulla solo un percorso senza storia sui requisiti. Riavviandolo, il `Task` del percorso (e dei centri)
   mantiene l'id e porta il numero di avvio (extension `regulatory-start-number`); fasi e requisiti prendono id nuovi
   (`...-a2-s0-r1`), cosi' una pagina rimasta aperta su un requisito del percorso annullato riceve 404. Il giorno da
-  cui una condizione e' vera (`since`) resta il primo anche se la condizione torna falsa e poi vera
+  cui una condizione e' vera (`since`) resta il primo anche se la condizione torna falsa e poi vera. Due avvii
+  contemporanei dello stesso studio si escludono con un segnaposto (vedi `Basic`): il secondo riceve 409
 
 | `DocumentReference`
 | Il documento: requisito, stato di verifica, chi ha caricato, impronta SHA-256, validità, persona; le versioni sono
@@ -365,7 +366,9 @@ l'interceptor. Per questo ogni query che restituisce contenuto esclude le risors
   file
 
 | `Basic`
-| Una voce di registro (codice `regulatory-log`), con numero di sequenza
+| Una voce di registro (codice `regulatory-log`), con numero di sequenza. Con il codice `start-lock`, invece, il
+  segnaposto degli avvii di uno studio (`reg-lock-<studio>`): l'avvio ne legge la versione prima di controllare se c'e'
+  gia' un percorso e lo riscrive con `If-Match` nella stessa transazione che crea il percorso
 |===
 
 Tutte portano l'etichetta `regulatory`. Il servizio scrive con la chiave; per le risorse ordinarie (studio,
