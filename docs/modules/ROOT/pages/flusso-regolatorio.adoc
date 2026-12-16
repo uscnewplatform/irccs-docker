@@ -16,7 +16,7 @@ database delle altre, ma sono *isolate*: le rotte FHIR generiche non le vedono (
 
 * *Modelli regolatori versionati*: fasi ordinate e requisiti per fase. Una versione è in *bozza* finché non viene
   pubblicata; una versione pubblicata non si modifica, ogni cambiamento passa da una *nuova versione*.
-* *Percorso per studio*: si avvia da *Avvia percorso* scegliendo lo studio e un modello pubblicato. Il modello viene
+* *Percorso per studio*: si avvia con *Avvia*, sulla riga dello studio in *Studi senza percorso*, scegliendo un modello pubblicato. Il modello viene
   *copiato* nello studio: le modifiche successive al modello non toccano i percorsi già avviati.
 * *Centri*: l'ufficio aggiunge i centri dello studio; per ogni centro vengono creati i requisiti di centro previsti dal
   modello.
@@ -87,7 +87,7 @@ risponde 403. Il superadmin può fare tutto.
 | Accettare e rifiutare documenti, mai quelli caricati da sé (vale anche per il superadmin).
 
 | `internal:regulatory:manage`
-| Consultare i modelli e avviare il percorso di uno studio, aggiungere centri, segnare un requisito "non applicabile" e ripristinarlo.
+| Consultare i modelli, avviare e annullare il percorso di uno studio, cambiarne le condizioni, aggiungere centri, segnare un requisito "non applicabile" e ripristinarlo.
 
 | `internal:regulatory:templates`
 | Creare, modificare e pubblicare i modelli; caricare i modelli iniziali.
@@ -455,12 +455,24 @@ Gli errori tornano come JSON `{"messaggio": "..."}`:
 WARNING: installare l'interceptor *prima* di creare risorse regolatorie, e non riavviare mai HAPI senza: le risorse
 già create diventerebbero leggibili dalle rotte generiche.
 
+Il jar e la chiave valgono solo per un container *creato dopo* la loro installazione: se `irccs-hapi-fhir` esisteva già
+va ricreato, un riavvio non basta. Controllare sempre, anche dopo ogni aggiornamento di HAPI, che una risorsa regolatoria
+non si legga senza chiave:
+
+[source,bash]
+----
+docker inspect irccs-hapi-fhir --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' | grep regulatory-interceptor
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/fhir/PlanDefinition/<id-di-un-modello-regolatorio>   # atteso 404
+----
+
 === Dopo l'installazione
 
 . Creare i ruoli Keycloak sui realm già installati:
   `ADMIN_PASS=... python3 setup/10-keycloak/add-regulatory-roles.py` (ripetibile, `--dry-run` disponibile, non
   assegna nulla). In locale: `setup/install_regulatory_roles.py` di `pascale-local`.
 . Assegnare i ruoli ai gruppi secondo i profili (ufficio, referenti di centro, amministratore dei modelli).
+  Servono anche `internal:read:group` (_Il proprio team_ nel form del gruppo) e un profilo con la lettura di
+  `ResearchStudy` (es. `All Resource`): senza, l'ufficio non vede gli studi da avviare. Gli utenti devono rientrare.
 . Da *Back Office → Modelli regolatori*, *Carica modelli iniziali*, e far validare le bozze all'ufficio regolatorio
   prima di pubblicarle.
 
@@ -477,7 +489,6 @@ In `pascale-local` la funzione è opzionale e additiva: si attiva aggiungendo `d
   guasto tra le due lascia l'operazione senza voce. Da risolvere prima dell'uso su studi veri.
 * *Studi del gruppo*: `irccs-studio-clinico` trova gli studi del gruppo attivo tramite i `group_ids` e l'identificativo
   dell'organizzazione; un'organizzazione senza identificativo è un caso da verificare.
-* *Pipeline Jenkins* del nuovo microservizio ancora da creare (`add-microservice.sh`).
 * *Fughe residue* di conteggi, id e inferenze per chi è già nella rete (vedi <<isolamento>>).
 * *Modelli iniziali*: bozze da validare con l'ufficio sperimentazioni, non liste ufficiali.
 * Conformità (ICH E6(R3), indicazioni EMA sui sistemi informatizzati), tempi di conservazione e convalida vanno
