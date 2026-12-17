@@ -564,3 +564,41 @@ EOF
 curl -s -X POST "http://$HOSTNAME_PORT/fhir/SearchParameter" \
       -H "Content-Type: application/json" \
       -d "$JSON_BODY"
+
+# ── Richiesta farmaco: farmaco "in uso" (studio-clinico DrugSupplyEnforcer.inUse) ───────
+# Lettura di Medication/{id}: il servizio controlla se il farmaco del catalogo e' gia' usato da lotti
+# (extension drug-supply-product) o da righe di richiesta (SupplyRequest.item). Con questi due indici sono
+# due ricerche da una voce; senza, il servizio scorre tutti i lotti e le righe di tutti gli studi.
+# PUT con id: rilanciare lo script non crea doppioni.
+# Per i lotti e le righe gia' esistenti: reindex una-tantum
+#   POST /fhir/$reindex  {url: "Medication?"}, {url: "SupplyRequest?"}
+curl -s -X PUT "http://$HOSTNAME_PORT/fhir/SearchParameter/drug-supply-product" \
+      -H "Content-Type: application/json" \
+      -d '{
+  "resourceType": "SearchParameter",
+  "id": "drug-supply-product",
+  "url": "http://irccs.pascale.it/SearchParameter/Medication-drug-supply-product",
+  "name": "drug-supply-product",
+  "status": "active",
+  "description": "Lotto della richiesta farmaco: farmaco del catalogo a cui si riferisce",
+  "code": "drug-supply-product",
+  "base": ["Medication"],
+  "type": "reference",
+  "target": ["Medication"],
+  "expression": "Medication.extension.where(url = '"'"'http://irccs.pascale.it/fhir/StructureDefinition/drug-supply-product'"'"').value"
+}'
+
+curl -s -X PUT "http://$HOSTNAME_PORT/fhir/SearchParameter/drug-supply-item" \
+      -H "Content-Type: application/json" \
+      -d '{
+  "resourceType": "SearchParameter",
+  "id": "drug-supply-item",
+  "url": "http://irccs.pascale.it/SearchParameter/SupplyRequest-drug-supply-item",
+  "name": "drug-supply-item",
+  "status": "active",
+  "description": "Riga della richiesta farmaco: farmaco richiesto (SupplyRequest.item come CodeableConcept)",
+  "code": "drug-supply-item",
+  "base": ["SupplyRequest"],
+  "type": "token",
+  "expression": "SupplyRequest.item.ofType(CodeableConcept)"
+}'

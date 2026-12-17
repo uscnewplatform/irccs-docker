@@ -4047,6 +4047,7 @@
               "/fhir/ResearchStudy/{id}/drug-supply/lots/{id}",
               "/fhir/ResearchStudy/{id}/drug-supply/lots/{id}/{id}",
               "/fhir/ResearchStudy/{id}/drug-supply/lot-search",
+              "/fhir/ResearchStudy/{id}/drug-supply/requesters",
               "/fhir/ResearchStudy/{id}/drug-supply/settings",
               "/fhir/ResearchStudy/drug-supply/managed-studies"
             ],
