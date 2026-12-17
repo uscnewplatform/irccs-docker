@@ -13,6 +13,7 @@ Aggiunge a un Keycloak GIA' AVVIATO l'autorizzazione degli endpoint della richie
   GET  /fhir/ResearchStudy/{id}/drug-supply/orders/{id}/notice        (coperto da orders/{id}/{id}) avvisi della richiesta
   GET  /fhir/ResearchStudy/drug-supply/managed-studies               studi di cui l'organizzazione e' gestore nominato
   GET  /fhir/ResearchStudy/{id}/drug-supply/orders[/{id}]             ordini (e dettaglio) letti dal servizio per un gestore nominato
+  GET  /fhir/ResearchStudy/{id}/drug-supply/requesters                persone del centro selezionabili (referente, study nurse, avvisi)
 
 Senza una risorsa che li copra cadono su "Admin Resource" /fhir/* (solo admin). Crea:
   - risorsa "Drug Supply Study Resource" (scope GET, POST, PUT, DELETE) con gli URI qui sotto (URIS);
@@ -63,6 +64,7 @@ URIS = [
     "/fhir/ResearchStudy/{id}/drug-supply/lot-search",
     "/fhir/ResearchStudy/{id}/drug-supply/settings",
     "/fhir/ResearchStudy/drug-supply/managed-studies",
+    "/fhir/ResearchStudy/{id}/drug-supply/requesters",
 ]
 SCOPES = ["GET", "POST", "PUT", "DELETE"]
 # voce di menu "Gestione Farmaco" (lista degli studi con la richiesta farmaco): ruolo realm da assegnare ai gruppi
