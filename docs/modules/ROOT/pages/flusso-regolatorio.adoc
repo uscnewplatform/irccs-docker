@@ -1,5 +1,5 @@
 = Flusso regolatorio degli studi
-:description: Funzione "Regolatorio" (PASTRL-783, rilascio 1): modelli, percorsi di studio e di centro, documenti e verifica, registro, ruoli, isolamento delle risorse su HAPI, API e installazione.
+:description: Funzione "Regolatorio" (PASTRL-783 rilascio 1, miglioramenti PASTRL-784): modelli, percorsi di studio e di centro, documenti e verifica, registro, ruoli, isolamento delle risorse su HAPI, API e installazione.
 :toc: macro
 
 toc::[]
@@ -16,7 +16,7 @@ database delle altre, ma sono *isolate*: le rotte FHIR generiche non le vedono (
 
 * *Modelli regolatori versionati*: fasi ordinate e requisiti per fase. Una versione è in *bozza* finché non viene
   pubblicata; una versione pubblicata non si modifica, ogni cambiamento passa da una *nuova versione*.
-* *Percorso per studio*: si avvia da *Avvia percorso* scegliendo lo studio e un modello pubblicato. Il modello viene
+* *Percorso per studio*: si avvia con *Avvia*, sulla riga dello studio in *Studi senza percorso*, scegliendo un modello pubblicato. Il modello viene
   *copiato* nello studio: le modifiche successive al modello non toccano i percorsi già avviati.
 * *Centri*: l'ufficio aggiunge i centri dello studio; per ogni centro vengono creati i requisiti di centro previsti dal
   modello.
@@ -28,7 +28,14 @@ database delle altre, ma sono *isolate*: le rotte FHIR generiche non le vedono (
 * *Requisiti per persona* (per esempio i certificati GCP del team): si indica l'elenco delle persone e serve un
   documento per ciascuna.
 * *Scadenze* dei documenti e calcolo della completezza di studio e centro.
-* *Registro immutabile* delle operazioni, per requisito e per studio.
+* *Condizioni* sì/no del modello (requisiti obbligatori _solo se_ una condizione è vera per lo studio), con risposte
+  date all'avvio e modificabili dopo (PASTRL-784).
+* *Termini di consegna*: entro N giorni dall'avvio o dalla data di un altro requisito, con stato _In ritardo_ e
+  segno di consegna oltre il termine (PASTRL-784).
+* *Annullamento* di un percorso avviato per errore, finché è vuoto, ed *eliminazione* di una bozza di modello mai
+  pubblicata (PASTRL-784).
+* *Registro immutabile* delle operazioni, per requisito e per studio, scritto nella stessa transazione
+  dell'operazione.
 * *Download* sempre tramite il servizio (che lo registra), mai dalle rotte FHIR generiche.
 
 Non c'è nel rilascio 1, ed è previsto nei rilasci successivi:
@@ -87,7 +94,7 @@ risponde 403. Il superadmin può fare tutto.
 | Accettare e rifiutare documenti, mai quelli caricati da sé (vale anche per il superadmin).
 
 | `internal:regulatory:manage`
-| Consultare i modelli e avviare il percorso di uno studio, aggiungere centri, segnare un requisito "non applicabile" e ripristinarlo.
+| Consultare i modelli, avviare e annullare il percorso di uno studio, cambiarne le condizioni, aggiungere centri, segnare un requisito "non applicabile" e ripristinarlo.
 
 | `internal:regulatory:templates`
 | Creare, modificare e pubblicare i modelli; caricare i modelli iniziali.
@@ -100,6 +107,9 @@ Le voci di menu sono governate dai ruoli di interfaccia:
 
 * *Regolatorio* (`internal:ui:regolatorio`): elenco degli studi con percorso, dettaglio di studio e di centro;
 * *Back Office → Modelli regolatori* (`internal:ui:modelliregolatori`): elenco ed editor dei modelli.
+
+La dashboard mostra le due voci solo se il gruppo attivo ha anche i permessi delle API: *Regolatorio* richiede
+`internal:regulatory:read`, *Modelli regolatori* `internal:regulatory:templates` oppure `manage` (sola lettura).
 
 Profili tipici:
 
@@ -123,7 +133,11 @@ Profili tipici:
 
 Da *Back Office → Modelli regolatori* si crea un modello (titolo, fasi, requisiti) e lo si salva come bozza. Per ogni
 requisito si indicano: livello (*Studio* o *Centro*), *Obbligatorio*, *File* (se no, il requisito chiede una data),
-*Per persona*, *Verifica*, *Scade*, *Scadenza blocca*, *Derogabile*.
+*Per persona*, *Verifica*, *Scade*, *Scadenza blocca*, *Derogabile* e un eventuale *Termine* di consegna.
+
+Il modello puo' dichiarare delle *condizioni* si'/no (es. "Studio di Fase 1"): un requisito puo' essere obbligatorio
+*sempre*, *facoltativo* o *solo se* una condizione e' vera per lo studio. Le risposte si danno all'avvio del percorso
+e si cambiano dopo con *Modifica condizioni* (permesso `manage`). *Elimina bozza* toglie una bozza mai pubblicata.
 
 *Pubblica versione N* rende la versione utilizzabile per i percorsi e la congela; *Nuova versione* apre una nuova
 bozza a partire da quella pubblicata (una sola bozza per modello).
@@ -134,12 +148,20 @@ osservazionale su farmaco). Sono *DA VALIDARE* dall'ufficio sperimentazioni prim
 === Percorso di uno studio
 
 Da *Regolatorio* si vede l'elenco degli studi con percorso, con modello, completezza ed etichetta
-vincolante/documentale. *Avvia percorso* chiede lo studio (solo studi senza percorso) e il modello (solo versioni
-pubblicate).
+vincolante/documentale. Sotto, la sezione richiudibile *Studi senza percorso* elenca i soli studi principali senza
+percorso: su ogni riga si sceglie il modello (solo versioni pubblicate), si spuntano le condizioni vere e si preme
+*Avvia*. *Annulla percorso* (permesso `manage`, motivo obbligatorio) toglie un percorso avviato per errore, solo
+finche' non contiene documenti (anche sostituiti), date, persone o requisiti non applicabili: lo studio torna tra
+quelli senza percorso.
 
 Il dettaglio dello studio mostra i *Documenti di studio* per fase e l'elenco dei *Centri* con avanzamento e cose da
 fare (da verificare, mancanti, rifiutati, scaduti). *Aggiungi centro* sceglie un'organizzazione e crea i requisiti di
-centro del modello. Il referente di centro vede solo il proprio centro e i documenti di studio in sola lettura.
+centro del modello. Il referente di centro vede solo il proprio centro e i documenti di studio in sola lettura; per
+questo la dashboard gli mostra la completezza "per il tuo centro" ("per i tuoi centri" se ne ha piu' d'uno),
+calcolata dal servizio sui requisiti di studio e sui soli centri visibili. Il superadmin vede sempre la completezza
+dell'intero studio.
+I requisiti obbligatori solo con una condizione falsa per lo studio stanno nel riquadro *Non richiesti per questo
+studio*: non contano, ma si possono caricare.
 
 Da ogni requisito si apre il pannello con le versioni dei documenti e le azioni consentite: *Carica* / *Carica nuova
 versione*, *Accetta*, *Rifiuta*, *Scarica*, *Non applicabile* / *Ripristina*, *Registra data*, *Persone*, *Registro*.
@@ -150,7 +172,13 @@ versione*, *Accetta*, *Rifiuta*, *Scarica*, *Non applicabile* / *Ripristina*, *R
 
 Un documento è un PDF di al massimo 50 MB, con data di emissione, inizio validità e scadenza facoltative. Per i
 requisiti per persona si indica a quale persona si riferisce. Caricare una nuova versione *sostituisce* la precedente,
-che resta consultabile come "sostituita": nessun documento si cancella.
+che resta consultabile come "sostituita": nessun documento si cancella. Una versione accettata diventa `superseded` solo
+quando la nuova e' accettata; una versione ancora in verifica (stessa persona) diventa `superseded` subito, al
+caricamento della nuova, che eredita il documento accettato da sostituire. Su un documento sostituito accetta e rifiuta
+rispondono 409. Caricamento e sostituzione avvengono in un'unica transazione FHIR condizionata (`If-Match`) sulle
+versioni in attesa e sul `Task` del requisito (estensione `last-upload`, blocco ottimistico): con due caricamenti, o un
+caricamento e una decisione, contemporanei uno dei due riceve 409 e non scrive nulla. Se il requisito non ha _Scade_,
+la scadenza non conta: e' ignorata al caricamento e nel calcolo dello stato (anche per i documenti gia' salvati).
 
 Al caricamento il servizio calcola l'impronta SHA-256 del file e la salva sul documento.
 
@@ -162,7 +190,8 @@ Stati di un documento:
 
 === Stato del requisito
 
-Lo stato si calcola dai documenti correnti, alla data di oggi:
+Lo stato si calcola dai documenti correnti, alla data di oggi nel fuso `Europe/Rome` (la stessa degli utenti, non
+quella UTC del container):
 
 [cols="1,3"]
 |===
@@ -170,12 +199,32 @@ Lo stato si calcola dai documenti correnti, alla data di oggi:
 
 | Soddisfatto | c'è un documento accettato senza scadenza o con scadenza oltre 60 giorni
 | In scadenza | il documento accettato scade entro 60 giorni
-| In verifica | nessun documento accettato valido, almeno uno in verifica
-| Scaduto | i documenti accettati sono tutti scaduti
+| In verifica | nessun documento accettato valido, almeno uno in verifica non scaduto
+| Scaduto | i documenti accettati sono tutti scaduti, oppure quelli in verifica sono gia' scaduti
 | Rifiutato | ci sono solo documenti rifiutati
 | Mancante | nessun documento (o, per i requisiti senza file, nessuna data registrata)
 | Non applicabile | segnato dall'ufficio con motivo
+| In ritardo | mancante o rifiutato con il termine di consegna superato
 |===
+
+*Termini di consegna*. Un requisito con `termineGiorni` e `termineDa` va consegnato entro N giorni da una data di
+partenza: l'avvio (`termineDa` = `@avvio`: `Task.authoredOn` del percorso per i requisiti di studio, del `Task` del
+centro per quelli di centro) oppure la data evento del requisito senza file con quel titolo, cercato prima nello stesso
+centro e poi tra i requisiti di studio. Il termine (`Viste.Requisito.termine`) e' nullo finche' la data di partenza
+non c'e'; `partenzaEsclusa` e' vero se il requisito di partenza, senza data, e' non applicabile o obbligatorio solo
+con una condizione falsa (il termine non arrivera'). La partenza non precede il momento in cui il requisito e' dovuto:
+per un requisito di centro con partenza da una data di studio, al piu' presto l'`authoredOn` del `Task` del centro; per
+un requisito `soloSe`, al piu' presto il primo giorno in cui la condizione e' stata vera; se la partenza si sposta,
+`Viste.Requisito.dovutoDal` porta il giorno da cui si conta (subextension `since` della risposta,
+assente = avvio del percorso). Solo un requisito richiesto per lo studio va `IN_RITARDO` e solo per quello si segna
+la consegna oltre il termine. Un documento in verifica conta gia'
+come consegnato. La *prima* consegna oltre il termine (nessun documento precedente della stessa persona, se non
+rifiutato) soddisfa il requisito ma e' segnata: extension `late-delivery` sul `DocumentReference`
+(`Viste.Documento.oltreTermine`) e voce di registro `oltre-termine` con la data del termine in `dopo`. Per i requisiti
+senza file, alla prima registrazione di una data evento successiva al termine, si scrive la voce `oltre-termine` e
+l'extension `regulatory-late-event` sul `Task` (`Viste.Requisito.registrataOltreTermine`). La
+dashboard mette nella scheda "In scadenza" i requisiti da consegnare entro 7 giorni. Il termine e' al massimo di 3650
+giorni.
 
 Per i requisiti *senza file* basta registrare la data dell'evento (con nota facoltativa). Per i requisiti *per
 persona* vale lo stato peggiore tra le persone indicate: il requisito è soddisfatto solo se ognuna ha un documento
@@ -183,29 +232,46 @@ valido.
 
 === Completezza
 
-La completezza di studio e di centro considera solo i requisiti *obbligatori e applicabili*: un requisito "non
-applicabile" non conta.
+La completezza di studio e di centro considera solo i requisiti *obbligatori per lo studio e applicabili*: un
+requisito "non applicabile", o obbligatorio solo con una condizione falsa per lo studio (`richiesto` = false), non
+conta.
 
 [cols="1,3"]
 |===
 | Completezza | Quando
 
-| Con scaduti | almeno un requisito scaduto
-| In verifica | almeno un requisito in verifica
+| Con scaduti (o in ritardo) | almeno un requisito scaduto o in ritardo sul termine
+| Incompleto | nessuno scaduto, ma almeno un requisito non soddisfatto e non in verifica
+| In verifica | tutto caricato: i non soddisfatti sono solo in verifica
 | Completo | tutti soddisfatti o in scadenza
-| Incompleto | altrimenti
 |===
+
+La completezza dello *studio* (`Viste.Studio.completezza`) e' la peggiore tra quella dei documenti di studio e
+quella dei centri visibili al chiamante. Se il modello ha requisiti di centro obbligatori e non esiste ancora
+nessun centro, lo studio e' `INCOMPLETO` e `fasiSenzaCentri` elenca le fasi che aspettano il primo centro.
+
+Al caricamento un PDF che chiede una password di apertura o che non si apre (danneggiato) e' rifiutato con 400
+(controllo con PDFBox, `ControlloPdf`); le sole restrizioni di stampa/copia sono accettate. Il percorso si avvia
+solo su uno studio principale (`identifier` = `PatientJourney`): sui rami risponde 400.
 
 == Registro e audit trail
 
-Ogni operazione (caricamento, sostituzione, download, accettazione, rifiuto, avvio del percorso, aggiunta di un centro,
-non applicabile, ripristino, data evento, persone, operazioni sui modelli) scrive una voce nel *registro
+Ogni operazione (caricamento, sostituzione, download, accettazione, rifiuto, avvio e annullamento del percorso
+(`annulla-percorso`, con motivo), condizioni (`condizioni`), aggiunta di un centro, non applicabile, ripristino, data
+evento, persone, operazioni sui modelli compresa `elimina-bozza`) scrive una voce nel *registro
 regolatorio*: chi, quando, cosa, oggetto FHIR, valore precedente e nuovo, motivazione. Il registro si consulta per
 requisito (dal pannello del requisito) e per l'intero studio (solo ufficio).
 
 Il registro è proprio della funzione e *sempre attivo*, indipendente dal modulo di audit trail della piattaforma.
 Le voci sono risorse `Basic` che nessuno può modificare o cancellare, nemmeno il servizio regolatorio con la chiave:
 l'interceptor HAPI rifiuta update, delete ed expunge sulle voci di registro.
+
+Ogni operazione scrive le sue voci *nella stessa transazione FHIR* che modifica percorso, requisito, documento o
+modello: o l'operazione e le sue voci, o niente. Un guasto a metà non lascia operazioni senza traccia. L'id della voce
+deriva da oggetto e numero di sequenza (`reg-log-<sha256>`), quindi due voci con lo stesso numero non possono esistere:
+se due operazioni sullo stesso oggetto si incrociano, la seconda trova la voce già scritta (immutabile) e fallisce per
+intero con 409. Le voci di una risorsa creata nella stessa transazione la riferiscono con il suo `urn:uuid`, che HAPI
+sostituisce con l'id definitivo. L'audit della piattaforma riceve le voci solo dopo che la transazione è riuscita.
 
 Il download scrive la voce *prima* di restituire il file: un download non registrato non avviene.
 
@@ -286,12 +352,24 @@ l'interceptor. Per questo ogni query che restituisce contenuto esclude le risors
 | Risorsa | Contenuto
 
 | `PlanDefinition`
-| Il modello (una risorsa per versione): fasi e requisiti previsti, stato bozza/pubblicato, numero di versione
+| Il modello (una risorsa per versione): fasi e requisiti previsti, stato bozza (`draft`), pubblicato (`active`) o
+  bozza eliminata (`retired`, non piu' elencata ne' leggibile dall'API, ma letta dai percorsi), numero di versione,
+  condizioni (extension `regulatory-condition`, `valueString`). Le scritture usano `If-Match` sulla versione letta.
+  Sul requisito, oltre alle regole: `onlyIf`, `deadlineDays`, `deadlineFrom`
 
 | `Task`
 | Percorso dello studio, percorso di ogni centro, fasi e requisiti, in gerarchia. Il percorso porta il modello di
-  origine con la versione (`template`) e l'extension `binding`. Sul requisito: non applicabile con motivo, data evento,
-  persone
+  origine con la versione (`template`), l'extension `binding`, `authoredOn` (data di avvio; sul `Task` del centro la
+  data di aggiunta) e le risposte alle condizioni (`regulatory-condition-answer` con `name`, `value` e, se e' stata vera almeno una volta,
+  `since`). Sul requisito:
+  non applicabile con motivo, data evento, persone. Tutte le modifiche ai `Task` usano `If-Match`: un'operazione in
+  corso mentre il percorso viene annullato fallisce con 409 invece di riattivarne una parte. Un percorso annullato
+  resta con tutti i suoi `Task` in stato `cancelled`: e' ignorato dalle viste ma il registro dello studio li legge
+  ancora. Si annulla solo un percorso senza storia sui requisiti. Riavviandolo, il `Task` del percorso (e dei centri)
+  mantiene l'id e porta il numero di avvio (extension `regulatory-start-number`); fasi e requisiti prendono id nuovi
+  (`...-a2-s0-r1`), cosi' una pagina rimasta aperta su un requisito del percorso annullato riceve 404. Il giorno da
+  cui una condizione e' vera (`since`) resta il primo anche se la condizione torna falsa e poi vera. Due avvii
+  contemporanei dello stesso studio si escludono con un segnaposto (vedi `Basic`): il secondo riceve 409
 
 | `DocumentReference`
 | Il documento: requisito, stato di verifica, chi ha caricato, impronta SHA-256, validità, persona; le versioni sono
@@ -302,7 +380,9 @@ l'interceptor. Per questo ogni query che restituisce contenuto esclude le risors
   file
 
 | `Basic`
-| Una voce di registro (codice `regulatory-log`), con numero di sequenza
+| Una voce di registro (codice `regulatory-log`), con numero di sequenza. Con il codice `start-lock`, invece, il
+  segnaposto degli avvii di uno studio (`reg-lock-<studio>`): l'avvio ne legge la versione prima di controllare se c'e'
+  gia' un percorso e lo riscrive con `If-Match` nella stessa transazione che crea il percorso
 |===
 
 Tutte portano l'etichetta `regulatory`. Il servizio scrive con la chiave; per le risorse ordinarie (studio,
@@ -321,15 +401,21 @@ L'autorizzazione è fatta dal servizio secondo i ruoli <<_ruoli_e_permessi,sopra
 | POST | `/templates` | nuovo modello (bozza)
 | GET | `/templates/{id}` | dettaglio di un modello
 | PUT | `/templates/{id}` | modifica di una bozza
+| DELETE | `/templates/{id}` | eliminazione di una bozza (204; 409 su una versione pubblicata)
 | POST | `/templates/{id}/publish` | pubblicazione della versione
 | POST | `/templates/{id}/new-version` | nuova bozza da una versione pubblicata
 | POST | `/templates/defaults` | caricamento dei modelli iniziali
 | GET | `/studies` | studi con percorso visibili all'utente
 | GET | `/studies/{studio}/track` | percorso dello studio (requisiti di studio e centri)
-| POST | `/studies/{studio}/track` | avvio del percorso, corpo `{"templateId": ...}`
+| POST | `/studies/{studio}/track` | avvio del percorso, corpo `{"templateId": ..., "conditions": [...]}` (condizioni
+  vere; facoltativo)
+| POST | `/studies/{studio}/track/cancel` | annullamento di un percorso vuoto, corpo `{"motivo": ...}` (409 se contiene
+  gia' qualcosa o se sui requisiti ci sono gia' voci di registro)
+| PUT | `/studies/{studio}/conditions` | risposte alle condizioni, corpo `{"conditions": [...]}` (le vere)
 | POST | `/studies/{studio}/centers` | aggiunta di un centro, corpo `{"organizationId": ...}`
 | GET | `/studies/{studio}/centers/{centro}` | percorso di un centro
-| GET | `/studies/{studio}/log` | registro dell'intero studio (solo ufficio)
+| GET | `/studies/{studio}/log` | registro dell'intero studio (solo ufficio), anche di un percorso annullato; vuoto
+  per uno studio che non ha mai avuto un percorso
 | POST | `/requirements/{id}/documents` | caricamento, `multipart/form-data`: `file`, `dataEmissione`, `validoDal`,
   `scadenza`, `persona`, `sostituisce` (date `aaaa-mm-gg`)
 | GET | `/requirements/{id}/log` | registro del requisito e dei suoi documenti
@@ -348,7 +434,7 @@ Gli errori tornano come JSON `{"messaggio": "..."}`:
 |===
 | HTTP | Significato
 
-| 400 | dati non validi (file non PDF o oltre 50 MB, motivazione o data mancante, scadenza prima dell'inizio validità...)
+| 400 | dati non validi (file non PDF o oltre 50 MB, PDF con password di apertura o danneggiato, motivazione o data mancante, scadenza prima dell'inizio validità, avvio del percorso su un ramo dello studio...)
 | 403 | operazione non consentita con il gruppo di lavoro attivo
 | 404 | elemento inesistente o non visibile
 | 409 | conflitto di stato (versione pubblicata, studio con percorso già avviato, centro già presente, documento non in
@@ -383,12 +469,25 @@ Gli errori tornano come JSON `{"messaggio": "..."}`:
 WARNING: installare l'interceptor *prima* di creare risorse regolatorie, e non riavviare mai HAPI senza: le risorse
 già create diventerebbero leggibili dalle rotte generiche.
 
+Il jar e la chiave valgono solo per un container *creato dopo* la loro installazione: se `irccs-hapi-fhir` esisteva già
+va ricreato, un riavvio non basta. Controllare sempre, anche dopo ogni aggiornamento di HAPI, che una risorsa regolatoria
+non si legga senza chiave:
+
+[source,bash]
+----
+docker inspect irccs-hapi-fhir --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' | grep regulatory-interceptor
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/fhir/PlanDefinition/<id-di-un-modello-regolatorio>   # atteso 404
+----
+
 === Dopo l'installazione
 
 . Creare i ruoli Keycloak sui realm già installati:
   `ADMIN_PASS=... python3 setup/10-keycloak/add-regulatory-roles.py` (ripetibile, `--dry-run` disponibile, non
-  assegna nulla). In locale: `setup/install_regulatory_roles.py` di `pascale-local`.
-. Assegnare i ruoli ai gruppi secondo i profili (ufficio, referenti di centro, amministratore dei modelli).
+  assegna nulla). Va rilanciato anche dove i ruoli ci sono già: imposta la categoria, senza la quale il form dei
+  gruppi mostra spente le caselle di un ruolo assegnato da Keycloak. In locale: `setup/install_regulatory_roles.py` di `pascale-local`.
+. Assegnare i permessi da *Back Office → Gruppi*, riquadro _Regolatorio_, secondo i profili (ufficio, referenti di centro, amministratore dei modelli).
+  Servono anche `internal:read:group` (_Il proprio team_ nel form del gruppo) e un profilo con la lettura di
+  `ResearchStudy` (es. `All Resource`): senza, l'ufficio non vede gli studi da avviare. Gli utenti devono rientrare.
 . Da *Back Office → Modelli regolatori*, *Carica modelli iniziali*, e far validare le bozze all'ufficio regolatorio
   prima di pubblicarle.
 
@@ -401,12 +500,6 @@ In `pascale-local` la funzione è opzionale e additiva: si attiva aggiungendo `d
 
 == Limiti noti
 
-* *Registro non atomico*: la voce di registro si scrive subito dopo l'operazione, non nella stessa transazione. Un
-  guasto tra le due lascia l'operazione senza voce. Da risolvere prima dell'uso su studi veri.
 * *Studi del gruppo*: `irccs-studio-clinico` trova gli studi del gruppo attivo tramite i `group_ids` e l'identificativo
   dell'organizzazione; un'organizzazione senza identificativo è un caso da verificare.
-* *Pipeline Jenkins* del nuovo microservizio ancora da creare (`add-microservice.sh`).
 * *Fughe residue* di conteggi, id e inferenze per chi è già nella rete (vedi <<isolamento>>).
-* *Modelli iniziali*: bozze da validare con l'ufficio sperimentazioni, non liste ufficiali.
-* Conformità (ICH E6(R3), indicazioni EMA sui sistemi informatizzati), tempi di conservazione e convalida vanno
-  valutati con il responsabile qualità e il DPO prima dell'uso su studi veri.
