@@ -1,5 +1,5 @@
 = Flusso regolatorio degli studi
-:description: Funzione "Regolatorio" (PASTRL-783, rilascio 1): modelli, percorsi di studio e di centro, documenti e verifica, registro, ruoli, isolamento delle risorse su HAPI, API e installazione.
+:description: Funzione "Regolatorio" (PASTRL-783 rilascio 1, miglioramenti PASTRL-784): modelli, percorsi di studio e di centro, documenti e verifica, registro, ruoli, isolamento delle risorse su HAPI, API e installazione.
 :toc: macro
 
 toc::[]
@@ -28,7 +28,14 @@ database delle altre, ma sono *isolate*: le rotte FHIR generiche non le vedono (
 * *Requisiti per persona* (per esempio i certificati GCP del team): si indica l'elenco delle persone e serve un
   documento per ciascuna.
 * *Scadenze* dei documenti e calcolo della completezza di studio e centro.
-* *Registro immutabile* delle operazioni, per requisito e per studio.
+* *Condizioni* sì/no del modello (requisiti obbligatori _solo se_ una condizione è vera per lo studio), con risposte
+  date all'avvio e modificabili dopo (PASTRL-784).
+* *Termini di consegna*: entro N giorni dall'avvio o dalla data di un altro requisito, con stato _In ritardo_ e
+  segno di consegna oltre il termine (PASTRL-784).
+* *Annullamento* di un percorso avviato per errore, finché è vuoto, ed *eliminazione* di una bozza di modello mai
+  pubblicata (PASTRL-784).
+* *Registro immutabile* delle operazioni, per requisito e per studio, scritto nella stessa transazione
+  dell'operazione.
 * *Download* sempre tramite il servizio (che lo registra), mai dalle rotte FHIR generiche.
 
 Non c'è nel rilascio 1, ed è previsto nei rilasci successivi:

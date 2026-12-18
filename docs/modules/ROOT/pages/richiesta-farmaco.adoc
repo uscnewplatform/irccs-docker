@@ -1,5 +1,5 @@
 = Richiesta farmaco sperimentale
-:description: Funzione "Gestione farmaco": ruoli, configurazione, flusso degli stati, modello FHIR, controlli del backend e impostazioni di infrastruttura.
+:description: Funzione "Gestione farmaco": ruoli, configurazione, studio da configurare, flusso degli stati, modello FHIR, controlli del backend e impostazioni di infrastruttura.
 :toc: macro
 
 toc::[]
@@ -59,6 +59,10 @@ scrittura, concede:
 
 * allo *sponsor dello studio* tutte le risorse delle richieste dello studio, anche quelle degli altri centri;
 * al *centro richiedente* tutte le risorse dei propri ordini, comprese spedizioni e storia scritte dal coordinatore.
+
+Una richiesta porta nei `group_ids` il gruppo attivo di chi l'ha creata. Gli altri gruppi dello stesso centro la vedono
+solo con la visibilità sull'organizzazione (`internal:read:organization`, nel form dei gruppi _Chi può vedere le risorse
+create da questo gruppo?_ -> _L'intera organizzazione_): è un vincolo di configurazione per i centri con più gruppi.
 
 Perché basti una ricerca per tipo, ogni risorsa porta studio e centro dove `Flow` li cerca:
 
@@ -127,7 +131,8 @@ Richiesta --> Ordinata --> Spedita --> Consegnata
 | Centro richiedente
 | Farmaci e numero di confezioni, giacenza al centro, pazienti in trattamento, data di consegna desiderata, richiedente,
   *study nurse* (facoltativo), direttore della farmacia e responsabile della ricezione (scelti tra i Practitioner attivi
-  del centro), dati della farmacia. Prima dell'invio compare un riepilogo da confermare. Lo study nurse compare nel
+  del centro, letti da `GET .../drug-supply/requesters` con la stessa regola dell'invio), dati della farmacia. Solo su
+  uno studio aperto ai centri (vedi <<prontezza>>). Prima dell'invio compare un riepilogo da confermare. Lo study nurse compare nel
   dettaglio e nel PDF.
 
 | Ordina
@@ -232,6 +237,37 @@ email sono partite; `not-done` con motivo `send-failed` (SMTP) o `no-recipients`
 configurazione). Un job (`irccs.drug-supply.notification.retry-interval`, default 15 minuti) ritenta solo i destinatari
 falliti, fino a 5 tentativi. Gli avvisi si spengono con `irccs.drug-supply.notification.enabled=false`.
 
+[[prontezza]]
+== Studio da configurare (prontezza)
+
+Uno studio si apre ai centri *da solo*: nessun flag salvato, la prontezza la calcola `irccs-studio-clinico`
+(`DrugSupplyReadiness`) a ogni lettura, con una cache di 30 secondi per studio azzerata da lotti e impostazioni.
+Modifiche fatte altrove (sponsor, terapie del disegno, permessi dei gruppi in Keycloak) si vedono alla scadenza della
+cache o subito con `fresh=true` (pulsante _Verifica di nuovo_ della dashboard, solo per il gestore).
+
+[cols="1,1,3"]
+|===
+| Controllo | Tipo | Significato
+
+| `no-sponsor` | bloccante | lo studio non ha `ResearchStudy.sponsor`
+| `no-drug` | bloccante | nessuna terapia del disegno collegata a un farmaco richiedibile
+| `no-recipient` | bloccante | né destinatari nelle impostazioni né gruppi dello sponsor associati allo studio con la
+  capability `internal:manage:drug-supply`
+| `check-failed` | bloccante, temporaneo | verifica non riuscita ora (es. gruppi Keycloak non leggibili): lo studio non
+  risulta aperto finché non riesce
+| `no-shippable-lot` | avviso | nessun lotto attivo, non scaduto, con confezioni
+| `no-center` | avviso | nessun gruppo dei centri dello studio ha la capability
+| `unverified` | avviso, temporaneo | gruppi dei centri non leggibili ora
+|===
+
+La risposta di `managed-studies?scope=all` è un `Parameters` FHIR R4 (nessuna extension): per ogni studio un parametro
+`study` con le parti `study` (il `ResearchStudy` essenziale), `role` (`sponsor`, `named-manager`, `center`) e
+`readiness` (un `OperationOutcome`, con il controllo in `issue.details.coding` sul CodeSystem
+`http://irccs.pascale.it/fhir/CodeSystem/drug-supply-readiness`). Il centro riceve solo `ready`, `not-open`,
+`no-sponsor` o `check-failed`, senza il dettaglio di cosa manca: la dashboard gli nasconde gli studi non aperti (elenco
+e home) e gli mostra quelli `check-failed` con l'invito a riprovare. Dettagli in
+xref:ms-studio-clinico::gestione-farmaco.adoc#prontezza[MS Studio Clinico, prontezza].
+
 [[gestione-farmaco]]
 == Gestione farmaco
 
@@ -245,7 +281,9 @@ proprie spedizioni.
 *Voce di menu Gestione Farmaco*. Oltre che dalla card dello studio in home, la pagina si raggiunge dalla voce di menu
 *Gestione Farmaco* (`/drug-supply`): elenca gli studi con la richiesta farmaco visibili all'utente (sponsor e centri
 associati, più gli studi di cui la sua organizzazione è gestore nominato, con l'etichetta _Gestore nominato_) con le
-richieste in attesa, e apre la pagina di ciascuno. La voce si abilita come le altre dal form *Gruppi* (o *Profili*),
+richieste in attesa, e apre la pagina di ciascuno. Elenco, ruolo e stato di ogni studio li dà il servizio
+(`GET /fhir/ResearchStudy/drug-supply/managed-studies?scope=all`): al gestore la lista mostra anche se lo studio è
+aperto ai centri o da configurare; al centro non compaiono gli studi non ancora aperti (vedi <<prontezza>>). La voce si abilita come le altre dal form *Gruppi* (o *Profili*),
 sezione _Menu_, che assegna al gruppo il ruolo realm `internal:ui:gestionefarmaco`; serve comunque la capability
 `internal:manage:drug-supply`, senza la quale la pagina rimanda alla home. Il ruolo è nel realm-export; sui realm già
 in esecuzione lo crea `setup/10-keycloak/add-drug-supply-authz.py`.
@@ -320,8 +358,8 @@ organizzazioni nominate.
 farmacia del coordinatore, altro), email, telefono, note. Lo gestisce il coordinatore; il centro vede solo nomi e tipo,
 senza contatti. All'ordine il distributore si sceglie da qui.
 
-*Avvisi email*. Elenco dei destinatari del gestore del farmaco (persona del centro sponsor, gruppo dello sponsor o
-indirizzo email) con gli eventi per ciascuno (vedi <<Avvisi email>>). Solo il coordinatore vede i destinatari. Il coordinatore vede anche gli avvisi non
+*Avvisi email*. Elenco dei destinatari del gestore del farmaco (persona dell'organizzazione del gruppo attivo, letta da
+`requesters`; gruppo dello sponsor o di un gestore nominato; indirizzo email) con gli eventi per ciascuno (vedi <<Avvisi email>>). Solo il coordinatore vede i destinatari. Il coordinatore vede anche gli avvisi non
 partiti dell'ultimo periodo: quelli con invio non riuscito si ritentano da soli, quelli senza destinatario vanno
 corretti nelle impostazioni o nei contatti della richiesta.
 
@@ -383,6 +421,12 @@ Una richiesta è un ordine con una o più righe, una per farmaco:
   sponsor (403 `drugSupply.managersSponsorOnly`); organizzazione inesistente o lo sponsor stesso: 422
   `drugSupply.field.manager`. Nomina e revoca scrivono una `Provenance` (attività `manager-add` / `manager-remove`,
   target lo studio e l'organizzazione).
+
+| `Basic` (contatori)
+| Una per studio, con id fisso `drug-supply-sequence-<studio>` e `code` `drug-supply\|drug-supply-sequence`: negli
+  `identifier` l'ultimo numero d'ordine e la sequenza delle operazioni sui lotti. Si aggiorna con `If-Match` nella
+  transazione di ogni operazione protetta (vedi *Concorrenza*); creata al primo uso, il numero riparte dal più alto
+  già assegnato. Non si importa e non si cancella in massa.
 |===
 
 Il record di un lotto spedito (`SupplyDelivery` con `partOf`) porta l'extension `drug-supply-lot` verso il lotto e
@@ -415,7 +459,13 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
 | Un ordine con righe, consegne e storia; solo gestore
 
 | `GET /fhir/ResearchStudy/drug-supply/managed-studies`
-| Studi di cui l'organizzazione è gestore nominato, con le richieste in attesa
+| Studi di cui l'organizzazione è gestore nominato, con le richieste in attesa. Con `?scope=all` (e `&fresh=true` per
+  ricalcolare senza cache) tutti gli studi della richiesta farmaco dell'utente, con ruolo e prontezza, come
+  `Parameters` FHIR R4 (vedi <<prontezza>>)
+
+| `GET /fhir/ResearchStudy/{id}/drug-supply/requesters`
+| Persone selezionabili nel modulo e tra i destinatari degli avvisi: `Bundle` `searchset` di `Practitioner` essenziali
+  (id, nome, telefono, foto), attivi e del centro di chi chiama; 403 se lo studio non è visibile o manca la capability
 
 | `POST /fhir/ResearchStudy/{id}/drug-supply/orders`
 | Nuova richiesta (corpo: la bozza del modulo); risposta: il `Task` dell'ordine
@@ -448,7 +498,8 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
 [[limiti]]
 === Limiti noti
 
-* *Una sola istanza del servizio*: numerazione e confezioni dei lotti usano lock in memoria (vedi *Concorrenza*).
+* *Cache della prontezza per istanza*: con più istanze del servizio, una modifica a lotti o impostazioni si vede
+  subito sull'istanza che l'ha ricevuta e sulle altre entro 30 secondi.
 * *Spedizioni prima del registro lotti*: non hanno il collegamento al lotto e la ricerca lotto non le trova; per
   recuperarle serve uno script che aggiunga l'identifier del lotto ai record già salvati.
 * *Conformità FHIR R4 ereditata dalla piattaforma*: l'extension `group_ids` ha un URL relativo (errore di validazione
@@ -464,8 +515,9 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
 
 * *Contesto e capability*: serve un `X-Context-Token` valido con un centro, e la capability
   `internal:manage:drug-supply` nel gruppo attivo (o superadmin); altrimenti 403.
-* *Studio*: la nuova richiesta solo su uno studio visibile al centro (sponsor o centro associato); lo sponsor non fa
-  richieste per i propri studi.
+* *Studio*: la nuova richiesta solo su uno studio visibile al centro (sponsor o centro associato) e aperto ai centri
+  (409 `drugSupply.study.notReady`; 503 `drugSupply.study.checkFailed` se la verifica non riesce ora, da ritentare);
+  lo sponsor non fa richieste per i propri studi.
 * *Ruolo*: ricezione solo dal centro richiedente; ordine, spedizione, annullo e riapertura solo dal coordinatore.
 * *Stato*: nessun salto di stato (stessa tabella dei passaggi della dashboard).
 * *Contenuto*: farmaco tra quelli dello studio e richiedibile, non ripetuto; quantità intere; richiedente, direttore e
@@ -485,17 +537,22 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
   `drugSupply.field.receivedPackages`; discrepanza senza nota 422 `drugSupply.field.receiptNotes`; annullo di una
   richiesta spedita senza esito della merce 422 `drugSupply.field.cancelOutcome`; ritiro o riattivazione di un lotto
   senza motivo 422 `drugSupply.field.lotReason`.
-* *Farmaco del catalogo già usato*: se ha lotti o righe di richiesta, cambiare dosaggio o forma o cancellarlo è
-  rifiutato (409 `drugSupply.medication.inUse`); il nome si può correggere. Per una confezione diversa si crea un
+* *Farmaco del catalogo già usato*: se ha lotti o righe di richiesta, cambiarne nome, dosaggio o forma o cancellarlo
+  è rifiutato (409 `drugSupply.medication.inUse`): il catalogo è condiviso tra gli studi e una rinomina cambierebbe il
+  farmaco in tutti. Del nome sono ammesse solo correzioni di maiuscole e spazi. Per un prodotto diverso si crea un
   farmaco nuovo. Unità e forme scritte in modo diverso ma equivalenti (es. `µg`/`mcg`/`ug`, forma solo testo che
   riceve il codice EDQM) restano lo stesso prodotto. Letto per id, il farmaco usato porta il tag di sola lettura
-  `drug-supply-in-use` (non si salva): la pagina Farmaci blocca subito dosaggio e forma.
+  `drug-supply-in-use` (non si salva): la pagina Farmaci blocca subito nome, dosaggio e forma. Il tag si calcola con
+  due ricerche indicizzate (`SearchParameter` `drug-supply-product` e `drug-supply-item`, vedi <<Infrastruttura>>);
+  senza indici il servizio scorre tutti i lotti e le righe. Il blocco in scrittura usa sempre la scansione completa.
 * *Quantità*: numeri interi; un decimale (es. 2.5 confezioni) è rifiutato, non arrotondato.
-* *Concorrenza*: `If-Match` sulla versione dell'ordine (409); numero progressivo assegnato sotto un lock per studio;
-  spedizioni, annulli e operazioni sui lotti dello stesso studio passano da un unico lock, così le confezioni rimaste
-  non si superano. I lock valgono per *una sola istanza del servizio*: prima di scalare su più istanze (es. Swarm con
-  repliche) numerazione e confezioni vanno spostate su un contatore salvato su FHIR con `If-Match`. Le letture per il
-  numero, l'elenco del gestore e le confezioni spedite vanno a pagine, senza limite di una sola ricerca.
+* *Concorrenza*: `If-Match` sulla versione dell'ordine (409). Numero progressivo, spedizioni, annulli e operazioni sui
+  lotti dello stesso studio aggiornano, nella stessa transazione, i contatori dello studio (`Basic`
+  `drug-supply-sequence-<studio>`) con `If-Match`: se un'altra istanza del servizio ha scritto nel frattempo HAPI
+  rifiuta tutto e l'operazione si ripete da capo, fino a 5 volte, poi 409 `drugSupply.conflict`. Così numeri e
+  confezioni rimaste restano corretti anche con più istanze; il lock in memoria resta per ridurre i conflitti nella
+  stessa istanza. Le letture per il numero, l'elenco del gestore e le confezioni spedite vanno a pagine, senza limite
+  di una sola ricerca.
 * *Integrità*: un 409 di HAPI per una risorsa ancora referenziata torna come `drugSupply.referenced`, non come
   conflitto di modifica.
 * *Storia*: la `Provenance` la scrive il servizio, con nome e subject Keycloak dal token del chiamante.
@@ -538,8 +595,9 @@ dell'errore, le altre gli altri campi non validi):
   `drugSupply.study.notVisible`, `drugSupply.useEndpoint`
 
 | 409
-| passaggio non consentito nello stato attuale, o ordine cambiato nel frattempo
-| `drugSupply.state`, `drugSupply.conflict`, `drugSupply.study.noSponsor`
+| passaggio non consentito nello stato attuale, ordine cambiato nel frattempo, studio non aperto ai centri
+| `drugSupply.state`, `drugSupply.conflict`, `drugSupply.study.noSponsor`, `drugSupply.study.notReady`,
+  `drugSupply.medication.inUse`
 
 | 422
 | dati non validi
@@ -548,6 +606,10 @@ dell'errore, le altre gli altri campi non validi):
 | 404
 | ordine o studio inesistente
 | `drugSupply.notFound`, `drugSupply.study.notFound`
+
+| 503
+| verifica dello studio non riuscita ora (es. Keycloak non risponde): da ritentare
+| `drugSupply.study.checkFailed`, `drugSupply.studies.unavailable`
 |===
 
 == Infrastruttura
@@ -558,13 +620,23 @@ dell'errore, le altre gli altri campi non validi):
 * Policy enforcer: le letture sono coperte dai ruoli Keycloak delle risorse FHIR (`supplyrequest:read`,
   `supplydelivery:read`, `provenance:read`, `task:read`, `medication:read`, ...). Gli endpoint del servizio sono nella
   risorsa *Drug Supply Study Resource* (URI `drugs`, `orders`, `orders/{id}`, `orders/{id}/{id}` anche per `notice`,
-  `lots`, `lots/{id}`, `lots/{id}/{id}`, `lot-search`, `settings`, `managed-studies`; scope GET, POST, PUT
+  `lots`, `lots/{id}`, `lots/{id}/{id}`, `lot-search`, `requesters`, `settings`, `managed-studies`; scope GET, POST, PUT
   e DELETE; permission con la *Read ResearchStudy Policy*): sul realm in esecuzione si crea o si aggiorna (URI e
-  scope mancanti) con `setup/10-keycloak/add-drug-supply-authz.py` (idempotente, `--dry-run`).
+  scope mancanti) con `setup/10-keycloak/add-drug-supply-authz.py` (idempotente, `--dry-run`). L'URI `requesters` va
+  aggiunto *prima* di installare servizio e dashboard: senza, la lettura delle persone risponde 403 ai non admin e il
+  modulo della richiesta non compare.
+* `SearchParameter` `drug-supply-product` (`Medication`, reference sull'extension `drug-supply-product`) e
+  `drug-supply-item` (`SupplyRequest`, token su `SupplyRequest.item` come `CodeableConcept`), installati da
+  `setup/20-fhir/install_searchparameters.sh` (PUT con id fisso, si può rilanciare). Ordine di rilascio: installarli,
+  attendere circa un minuto che HAPI li ricarichi (prima `GET /fhir/SupplyRequest?drug-supply-item=x&_count=1`
+  risponde 400 e un reindex non li indicizza), lanciare il reindex una-tantum (`POST /fhir/$reindex` con `url`
+  `Medication?` e poi `SupplyRequest?`) e attendere la fine; solo dopo installare il servizio. Senza reindex la pagina
+  Farmaci mostrerebbe modificabile un farmaco in uso (il salvataggio resta comunque rifiutato).
 * Email: SMTP di `irccs-studio-clinico` (`quarkus.mailer.*`, le stesse delle email SAE) e `app.mail.platform-url` per
   il link nella email.
 * Versioni minime: `irccs-common` 27.2.2 (permesso live, context token legato al JWT), `irccs-microservice-auth` 27.2.2
-  (emette il context token con `sub`), `irccs-studio-clinico` con l'enforcer.
+  (emette il context token con `sub`), `irccs-studio-clinico` con l'enforcer. Prontezza, persone del centro e contatori
+  condivisi (PASTRL-789): `irccs-studio-clinico` 27.8.0 (con `irccs-common` 27.2.3) e dashboard 3.12.0.
 * Gestori nominati (CRO): *nessuna modifica a `irccs-common`*. La visibilità di piattaforma (sponsor e centri
   associati) resta com'è; un gestore nominato non legge le risorse della richiesta farmaco dalle CRUD FHIR, ma dagli
   endpoint di `irccs-studio-clinico`, che controllano il ruolo e leggono col service account (a pagine, senza gli id dei
