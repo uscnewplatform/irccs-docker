@@ -7,6 +7,7 @@ import json
 import os
 import unittest
 from verify_audit_hash_chain import (
+    missing_link_roots,
     canonical_payload,
     sha256_hex,
     verify_single_event,
@@ -193,5 +194,52 @@ class TestAuditIntegrityVerifier(unittest.TestCase):
         self.assertIn("Rottura catena", err)
 
 
+
+class TestCanonicalPayloadUgualeAJava(unittest.TestCase):
+    """
+    Il ricalcolo deve riprodurre canonicalPayload() di AuditEventHashChainInterceptor.java carattere per
+    carattere, anche quando un campo facoltativo manca: Java concatena il valore null come "null"
+    (es. source senza site -> "site=null"). Le fixture sono eventi scritti da HAPI audit locale: il loro
+    audit-chain-hash e' stato calcolato da Java, quindi sono il riferimento.
+    """
+
+    FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
+
+    def _verifica(self, nome):
+        with open(os.path.join(self.FIXTURES, nome)) as f:
+            ev = json.load(f)
+        ext = {e["url"]: e["valueString"] for e in ev["extension"]}
+        ricalcolato = sha256_hex(ext[EXT_PREV] + "|" + canonical_payload(ev))
+        self.assertEqual(ext[EXT_HASH], ricalcolato, canonical_payload(ev))
+
+    def test_site_assente_come_java(self):
+        self._verifica("hash-java-campi-assenti-1.json")
+
+    def test_campi_facoltativi_a_meta_come_java(self):
+        # type senza system, subtype senza code, identifier con solo value o solo system,
+        # network senza address, entity.what.identifier senza system, site assente
+        self._verifica("hash-java-campi-assenti-2.json")
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAnelloMancante(unittest.TestCase):
+    """Un evento il cui predecessore non esiste (cancellato, o anello di una transazione annullata) va segnalato."""
+
+    def _ev(self, eid, prev, h):
+        return {"resourceType": "AuditEvent", "id": eid, "extension": [
+            {"url": "http://irccs.pascale.it/fhir/StructureDefinition/audit-chain-prev", "valueString": prev},
+            {"url": "http://irccs.pascale.it/fhir/StructureDefinition/audit-chain-hash", "valueString": h}]}
+
+    def test_radice_non_genesi_segnalata(self):
+        evs = [self._ev("1", "", "a"), self._ev("2", "a", "b"), self._ev("4", "c", "d")]  # manca l'evento con hash c
+        self.assertEqual(["c"], missing_link_roots(evs, accepted=set()))
+
+    def test_genesi_e_pre_chain_non_segnalate(self):
+        evs = [self._ev("1", "", "a"), self._ev("2", "genesis", "b")]
+        self.assertEqual([], missing_link_roots(evs, accepted=set()))
+
+    def test_radice_accettata_non_segnalata(self):
+        evs = [self._ev("1", "", "a"), self._ev("4", "c", "d")]
+        self.assertEqual([], missing_link_roots(evs, accepted={"c"}))

@@ -59,6 +59,11 @@ def sha256_hex(data: str) -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def _j(value) -> str:
+    """Valore come lo concatena Java: un campo assente (null) diventa "null"."""
+    return "null" if value is None else str(value)
+
+
 def canonical_payload(event: Dict, include_detail: bool = True) -> str:
     """
     Replica la logica di canonicalPayload(AuditEvent e) in AuditEventHashChainInterceptor.java:
@@ -82,36 +87,31 @@ def canonical_payload(event: Dict, include_detail: bool = True) -> str:
     sb.append(f"outcome={outcome};")
 
     # 4. type (Coding: system|code)
-    ev_type = event.get("type", {})
-    type_system = ev_type.get("system", "")
-    type_code = ev_type.get("code", "")
-    if type_system or type_code:
-        sb.append(f"type={type_system}|{type_code};")
+    # Java concatena i valori null come "null" (StringBuilder.append(null)): _j() lo riproduce.
+    ev_type = event.get("type") or {}
+    if ev_type:
+        sb.append(f"type={_j(ev_type.get('system'))}|{_j(ev_type.get('code'))};")
     else:
         sb.append("type=;")
 
     # 5. subtype (primo elemento: getSubtypeFirstRep().getCode())
     subtypes = event.get("subtype", [])
     if subtypes and isinstance(subtypes, list) and len(subtypes) > 0:
-        first_sub_code = subtypes[0].get("code", "")
-        if first_sub_code:
-            sb.append(f"subtype={first_sub_code};")
+        sb.append(f"subtype={_j(subtypes[0].get('code'))};")
 
     # 6. agent
     agents = event.get("agent", [])
     if agents and isinstance(agents, list):
         for a in agents:
             agent_str = "agent="
-            who = a.get("who", {})
-            ident = who.get("identifier", {})
-            if ident.get("system") or ident.get("value"):
-                ident_sys = ident.get("system", "")
-                ident_val = ident.get("value", "")
-                agent_str += f"{ident_sys}|{ident_val}"
-            
-            net = a.get("network", {})
-            if net.get("address"):
-                agent_str += f"@{net.get('address')}"
+            who = a.get("who") or {}
+            ident = who.get("identifier") or {}
+            if ident:
+                agent_str += f"{_j(ident.get('system'))}|{_j(ident.get('value'))}"
+
+            net = a.get("network") or {}
+            if net:
+                agent_str += f"@{_j(net.get('address'))}"
             
             agent_str += ";"
             sb.append(agent_str)
@@ -126,9 +126,7 @@ def canonical_payload(event: Dict, include_detail: bool = True) -> str:
                 entity_str += what.get("reference", "")
             elif what.get("identifier"):
                 ident = what.get("identifier", {})
-                ident_sys = ident.get("system", "")
-                ident_val = ident.get("value", "")
-                entity_str += f"{ident_sys}|{ident_val}"
+                entity_str += f"{_j(ident.get('system'))}|{_j(ident.get('value'))}"
 
             # entity.detail (presente nel formato corrente)
             if include_detail:
@@ -147,8 +145,8 @@ def canonical_payload(event: Dict, include_detail: bool = True) -> str:
             sb.append(entity_str)
 
     # 8. site
-    site = event.get("source", {}).get("site", "")
-    sb.append(f"site={site}")
+    source = event.get("source") or {}
+    sb.append(f"site={_j(source.get('site')) if source else ''}")
 
     return "".join(sb)
 
@@ -209,6 +207,29 @@ def verify_single_event(event: Dict, expected_prev: Optional[str] = None) -> Tup
 
 class FhirHttpError(Exception):
     """Errore di rete / HTTP nel contattare lo store di audit."""
+
+
+GENESIS_PREVS = ("", "genesis")
+
+
+def missing_link_roots(events: List[Dict], accepted: Set[str]) -> List[str]:
+    """Predecessori dichiarati che non esistono come hash di alcun evento (esclusi genesi e radici accettate).
+
+    In una scansione completa l'unica radice lecita e' la genesi: ogni altra e' un anello mancante, cioe' un
+    AuditEvent cancellato oppure un hash emesso in una transazione poi annullata (rollback).
+    """
+    hashes = set()
+    prevs: List[str] = []
+    for ev in events:
+        p, h = extract_chain_extensions(ev)
+        if h:
+            hashes.add(h)
+            prevs.append(p or "")
+    roots: List[str] = []
+    for p in prevs:
+        if p not in hashes and p not in GENESIS_PREVS and p not in accepted and p not in roots:
+            roots.append(p)
+    return roots
 
 
 def _http_get_json(url: str, headers: Dict[str, str], timeout: int = 120) -> Dict:
@@ -340,6 +361,9 @@ def main():
     ap.add_argument("--prometheus-textfile", default=None,
                     help="Percorso file .prom per Prometheus node_exporter textfile collector")
     ap.add_argument("--quiet", action="store_true", help="Stampa solo gli errori ed il risultato finale")
+    ap.add_argument("--accepted-root", action="append", default=[],
+                    help="Hash di un predecessore mancante gia' analizzato e accettato (ripetibile); "
+                         "documentare sempre il motivo nel registro delle verifiche")
     ap.add_argument("--strict", action="store_true",
                     help="Tratta i fork della catena (due eventi con lo stesso prev) come violazione (exit 1)")
     args = ap.parse_args()
@@ -471,6 +495,26 @@ def main():
                 "error": f"Evento {o.get('id')} disconnesso dalla catena principale (prev '{p}' non trovato)"
             })
             print(f"\n[CHAIN-BREAK] ❌ Evento {o.get('id')} orfano/disconnesso da prev '{p}'", file=sys.stderr)
+
+    # 3. Anelli mancanti: solo su scansione completa senza finestra (con una finestra o un checkpoint le radici
+    #    sono attese: il predecessore e' fuori dall'intervallo letto)
+    missing_links: List[str] = []
+    if not start_hash and not args.since and not args.to:
+        missing_links = missing_link_roots(list(all_events_map.values()), set(args.accepted_root))
+        for root in missing_links:
+            first = by_prev.get(root, [{}])[0]
+            chain_breaks.append({
+                "id": first.get("id", "?"),
+                "recorded": first.get("recorded", "?"),
+                "actual_prev": root,
+                "error": f"anello precedente mancante: nessun AuditEvent ha hash '{root[:16]}'"
+            })
+            print(f"\n[AUDIT-INTEGRITY-MISSING-LINK] ❌ evento {first.get('id')} ({first.get('recorded')}) "
+                  f"dichiara un predecessore che non esiste: AuditEvent cancellato o transazione annullata",
+                  file=sys.stderr)
+    for root in args.accepted_root:
+        if not args.quiet:
+            print(f"[INFO] radice accettata (anello mancante gia' analizzato): {root[:16]}")
 
     elapsed = time.time() - start_time
     # I fork (due eventi con lo stesso prev) su una scansione FULL sono attesi: la catena

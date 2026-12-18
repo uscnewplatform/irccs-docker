@@ -1,0 +1,64 @@
+{
+  "resourceType": "AuditEvent",
+  "id": "345326e9-faf2-41de-a8e4-663af490f9cf",
+  "meta": {
+    "versionId": "1",
+    "lastUpdated": "2026-12-17T23:50:01.575+00:00",
+    "source": "#VbPdBtmIQ9Dc9qM1"
+  },
+  "extension": [ {
+    "url": "http://irccs.pascale.it/fhir/StructureDefinition/audit-chain-prev",
+    "valueString": "3e52f6297a7870b857f500b21670c502e9ff56a84a5e4ab15a3cb5777de5746b"
+  }, {
+    "url": "http://irccs.pascale.it/fhir/StructureDefinition/audit-chain-hash",
+    "valueString": "4baf1653c23a45aaa37cdd5bd7ea9ffc6867e7bcc8b310030cacecc4c2b743ab"
+  } ],
+  "type": {
+    "code": "rest"
+  },
+  "subtype": [ {
+    "system": "http://hl7.org/fhir/restful-interaction"
+  } ],
+  "action": "R",
+  "recorded": "2026-12-18T00:10:00Z",
+  "outcome": "0",
+  "agent": [ {
+    "who": {
+      "identifier": {
+        "value": "utente-prova"
+      }
+    },
+    "altId": "prova-task9",
+    "requestor": true,
+    "network": {
+      "type": "2"
+    }
+  }, {
+    "who": {
+      "identifier": {
+        "system": "urn:prova"
+      }
+    },
+    "requestor": false
+  } ],
+  "source": {
+    "observer": {
+      "display": "prova-task9"
+    }
+  },
+  "entity": [ {
+    "what": {
+      "identifier": {
+        "value": "ent-prova"
+      }
+    }
+  }, {
+    "what": {
+      "reference": "Patient/prova"
+    },
+    "detail": [ {
+      "type": "x",
+      "valueString": "d1"
+    } ]
+  } ]
+}
