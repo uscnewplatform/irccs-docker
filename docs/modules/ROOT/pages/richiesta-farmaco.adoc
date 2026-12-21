@@ -762,3 +762,12 @@ richieste per lo studio — referente, direttore e farmacia del centro — tutti
   dello studio (gestori del farmaco) piu' agli indirizzi scelti; per gli altri oggetti invia il testo salvato.
   Ogni invio lascia una `Communication` (categoria `drug-supply-alert`), che serve anche a sapere quando e' stato
   l'ultimo: salvare le impostazioni non va quindi in conflitto con il job.
+
+== Calendario unico e giorni lavorativi
+
+I moduli della richiesta farmaco usano il calendario di piattaforma (`DateInput`, MUI X) al posto del campo data del
+browser. La prima data di consegna utile e' oggi piu' 5 giorni lavorativi, *escluse* sabato, domenica e le festivita'
+nazionali italiane (1/1, 6/1, Lunedi' dell'Angelo, 25/4, 1/5, 2/6, 15/8, 1/11, 8/12, 25/12, 26/12); nel calendario
+della consegna i giorni non lavorativi non sono selezionabili. Il servizio applica lo stesso elenco
+(`DrugSupplyOrderPlan.isWorkingDay`) e la dashboard `workingDays.ts`: vanno tenuti allineati. Non sono considerate le
+festivita' patronali locali.
