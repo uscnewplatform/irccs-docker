@@ -739,3 +739,10 @@ e' nel `Task.input` di codice `supplier` (valore `company`; assente = sponsor) e
   Quantita' diverse da quelle spedite sono una discrepanza e richiedono una nota.
 * I lotti scritti dal centro compaiono nel _Tracciamento_ e nella ricerca lotto, ma non toccano le giacenze dei lotti
   dello studio (non sono dell'elenco).
+
+=== Chi fornisce il farmaco (subentro dello sponsor)
+
+Nella scheda _Distributori_ il coordinatore imposta il fornitore dello studio: casa farmaceutica oppure sponsor
+(subentro), con un giorno di decorrenza (vuoto = subito). L'impostazione preseleziona _Chi spedisce_ nelle nuove
+conferme di richiesta; fino al giorno di subentro si propone la casa farmaceutica. Il coordinatore puo' cambiare la
+scelta richiesta per richiesta e le richieste gia' confermate non cambiano. Senza impostazione si propone lo sponsor.
