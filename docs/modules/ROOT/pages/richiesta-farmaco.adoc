@@ -771,3 +771,34 @@ nazionali italiane (1/1, 6/1, Lunedi' dell'Angelo, 25/4, 1/5, 2/6, 15/8, 1/11, 8
 della consegna i giorni non lavorativi non sono selezionabili. Il servizio applica lo stesso elenco
 (`DrugSupplyOrderPlan.isWorkingDay`) e la dashboard `workingDays.ts`: vanno tenuti allineati. Non sono considerate le
 festivita' patronali locali.
+
+== Messa in servizio (PASTRL-790)
+
+* Il blocco delle nuove richieste senza documento di ricezione firmato e' attivo solo se
+  `DRUG_SUPPLY_RECEIPT_REQUIRED_FROM` e' valorizzata (vedi _Flusso della richiesta_): va impostata in staging e produzione.
+* Server (studio-clinico) e dashboard vanno rilasciati insieme: la dashboard usa le rotte `withdrawals`, `notices` e i
+  nuovi campi dell'azione (`supplier`, `companyLots`).
+* Nessuna modifica a Keycloak, ai SearchParameter o a irccs-common.
+* Gli avvisi automatici sono spenti finche' un coordinatore non li attiva nelle impostazioni dello studio.
+* Se uno studio non ha gestori del farmaco con email, gli avvisi "al gestore" (ricezione, annullo, riapertura) non hanno
+  destinatari: il servizio lo registra nel log (`nessun destinatario per l'avviso ... (manager)`) e la dashboard mostra
+  «L'ultimo avviso email non e' stato recapitato». Non e' un guasto della posta: vanno configurati i gestori.
+
+== Test automatici
+
+Nel repository `irccs-automation-test` (Playwright, project `tests`):
+
+[cols="2,4"]
+|===
+| `drug-supply-readonly.spec.ts` | Sola lettura (DS-01..DS-04).
+| `drug-supply.spec.ts` | Scrive dati: richiesta, numerazione, lotto, rinomina farmaco (DS-06..DS-09).
+| `drug-supply-flows.spec.ts` | Scrive dati, via API: flusso standard, casa farmaceutica, annullo/riapertura, prelievo interno,
+lotti, subentro, avvisi, accessi del centro (DS-10..DS-33).
+| `drug-supply-ui.spec.ts` | Scrive dati, schermate: schede del coordinatore, avvisi in tre passaggi, calendario, ricezione
+da centro con due lotti (DS-40..DS-43).
+|===
+
+Configurazione solo nel file `.env` in uso (`ENV_FILE=.env.test` per il locale): `DRUG_SUPPLY_STUDY_ID`,
+`DRUG_SUPPLY_SPONSOR_GROUP` e `DRUG_SUPPLY_CENTER_GROUP` (id dei gruppi), `DRUG_SUPPLY_NO_CAPABILITY_GROUP` (facoltativa)
+e, per la spec UI, `DRUG_SUPPLY_UI_SPONSOR_ORG/GROUP` e `DRUG_SUPPLY_UI_CENTER_ORG/GROUP` (nomi scelti nel dialogo del
+gruppo di lavoro). Le spec che scrivono non cancellano nulla e non stanno in `run-readonly.sh`.
