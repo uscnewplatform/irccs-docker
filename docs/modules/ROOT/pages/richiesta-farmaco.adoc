@@ -719,3 +719,23 @@ conferma dell'host, `If-Match` e `Provenance` (`requestable-identifier-migration
 catalogo con almeno un ingrediente `isActive=false` e toglie quei valori; ripulisce `isActive` dai lotti già creati. Va
 puntato all'HAPI diretto, non al servizio. Ordine di rilascio obbligatorio: servizio, dashboard, poi migrazione. Dopo la
 migrazione la prontezza degli studi si aggiorna entro 30 secondi (cache per istanza).
+
+== Prelievo interno
+
+Il coordinatore registra dalla scheda _Farmaci e lotti_ un ritiro diretto in farmacia, senza richiesta del centro
+(pulsante _Registra prelievo_): lotto, confezioni, data, chi ritira e nota facoltativa. Le confezioni escono dal lotto,
+la storia del lotto riporta il prelievo e nel _Tracciamento_ e nella ricerca lotto compare una riga _Prelievo interno_
+(senza numero d'ordine, visibile solo al coordinatore). Nessuna email. In FHIR e' una `SupplyDelivery` completata
+senza ordine, legata al lotto, con `receiver` (chi ritira) e `Provenance` sul lotto.
+
+== Spedizione dalla casa farmaceutica
+
+In _Conferma richiesta_ il coordinatore sceglie _Chi spedisce_: lo sponsor (default) o la casa farmaceutica. La scelta
+e' nel `Task.input` di codice `supplier` (valore `company`; assente = sponsor) e si azzera alla riapertura.
+
+* _Spedisci_ chiede solo la data: la spedizione riporta le confezioni approvate, senza lotti.
+* Il documento di ricezione parte con lotto e scadenza in bianco, da compilare a mano.
+* Alla _ricezione_ il centro scrive lotto, scadenza e confezioni leggendoli dal documento firmato (anche piu' lotti).
+  Quantita' diverse da quelle spedite sono una discrepanza e richiedono una nota.
+* I lotti scritti dal centro compaiono nel _Tracciamento_ e nella ricerca lotto, ma non toccano le giacenze dei lotti
+  dello studio (non sono dell'elenco).
