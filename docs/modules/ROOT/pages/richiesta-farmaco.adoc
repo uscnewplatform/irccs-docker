@@ -793,9 +793,9 @@ Nel repository `irccs-automation-test` (Playwright, project `tests`):
 | `drug-supply-readonly.spec.ts` | Sola lettura (DS-01..DS-04).
 | `drug-supply.spec.ts` | Scrive dati: richiesta, numerazione, lotto, rinomina farmaco (DS-06..DS-09).
 | `drug-supply-flows.spec.ts` | Scrive dati, via API: flusso standard, casa farmaceutica, annullo/riapertura, prelievo interno,
-lotti, subentro, avvisi, accessi del centro (DS-10..DS-33).
+lotti, subentro, avvisi, accessi del centro, documento firmato (DS-10..DS-34).
 | `drug-supply-ui.spec.ts` | Scrive dati, schermate: schede del coordinatore, avvisi in tre passaggi, calendario, ricezione
-da centro con due lotti (DS-40..DS-43).
+da centro con due lotti, caricamento del documento firmato e scarico dei PDF (DS-40..DS-44).
 |===
 
 Configurazione solo nel file `.env` in uso (`ENV_FILE=.env.test` per il locale): `DRUG_SUPPLY_STUDY_ID`,
