@@ -194,6 +194,25 @@ Regole del flusso:
 * Le richieste già *rifiutate* in passato restano visibili e il coordinatore può riaprirle; il rifiuto non esiste più
   come azione.
 
+==== Documento di ricezione firmato
+
+Il PDF stampato con il farmaco ha la sezione *Ricezione* (nome, data, firma, «Il farmaco è arrivato in buone condizioni? Sì / No»
+e, se No, il problema). Il centro lo fa firmare e lo carica nella scheda *Documenti di ricezione* di Gestione farmaco o nel
+riquadro *Documento di ricezione* del dettaglio (PDF, JPG o PNG, fino a 10 MB, un file per fornitura, sostituibile).
+Il coordinatore lo scarica dalla stessa scheda.
+
+Finché manca il documento di una fornitura spedita (o consegnata), il centro non può inserire nuove richieste nello stesso
+studio: il servizio risponde 409 `drugSupply.receiptDocumentMissing` e la dashboard mostra quali richieste mancano.
+Il blocco vale solo per le forniture spedite dal giorno impostato in `drug-supply.receipt-required-from`
+(`yyyy-MM-dd`, variabile `DRUG_SUPPLY_RECEIPT_REQUIRED_FROM`); vuota = blocco spento, e il pregresso non blocca mai
+(il documento si può caricare comunque).
+
+Modello FHIR R4: il file è un `Binary` (`drug-receipt-bin-{ordine}`) e il documento un `DocumentReference`
+(`drug-receipt-{ordine}`, `type` = `receipt-signed`, `identifier` per studio e ordine, `custodian` = centro,
+`author.display` = chi ha caricato, `context.related` = `Task` e `ResearchStudy`). Si scrivono col service account: il centro
+non ha permessi sui due tipi. Endpoint su studio-clinico: `GET .../drug-supply/receipts`,
+`PUT|GET .../drug-supply/orders/{id}/receipt-document` (JSON con il file in base64, `quarkus.http.limits.max-body-size=16M`).
+
 Nel dettaglio della richiesta il coordinatore (sponsor e gestori nominati) vede, al posto della Cronologia (che scende sotto,
 a tutta larghezza), il riquadro *Riepilogo centro e farmaco*: per ogni farmaco della richiesta, i pazienti in
 trattamento (attuali e della richiesta precedente), il numero di richieste precedenti dello stesso centro nello stesso
