@@ -194,6 +194,14 @@ Regole del flusso:
 * Le richieste già *rifiutate* in passato restano visibili e il coordinatore può riaprirle; il rifiuto non esiste più
   come azione.
 
+Nel dettaglio della richiesta il coordinatore (sponsor e gestori nominati) vede, al posto della Cronologia (che scende sotto,
+a tutta larghezza), il riquadro *Riepilogo centro e farmaco*: per ogni farmaco della richiesta, i pazienti in
+trattamento (attuali e della richiesta precedente), il numero di richieste precedenti dello stesso centro nello stesso
+studio (con le annullate a parte), ogni quanti giorni in media le ha fatte, la data dell'ultima e una tabella delle
+ultime 5 con richieste, approvate e spedite e i totali. Contano le richieste ordinate, spedite o consegnate. Il calcolo
+è nella dashboard sulle richieste dello studio già lette per l'elenco: nessun endpoint, nessuna risorsa nuova. Il centro
+richiedente non lo vede e continua a vedere la Cronologia.
+
 Nell'elenco il filtro *In attesa di me* mostra le richieste che richiedono un'azione dell'utente (il coordinatore per
 quelle da ordinare e da spedire, il centro per quelle spedite) e un pallino con il numero compare sul pulsante nella card
 dello studio. Il PDF della richiesta è disponibile in ogni stato.
@@ -580,7 +588,7 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
   di una sola ricerca.
 * *Integrità*: un 409 di HAPI per una risorsa ancora referenziata torna come `drugSupply.referenced`, non come
   conflitto di modifica.
-* *Storia*: la `Provenance` la scrive il servizio, con nome e subject Keycloak dal token del chiamante.
+* *Cronologia*: la `Provenance` la scrive il servizio, con nome e subject Keycloak dal token del chiamante.
 * *Audit trail*: ogni scrittura (richieste, passaggi, lotti, impostazioni, nomine) è un `AuditEvent` di tipo
   `transaction` a nome dell'utente. Anche i tentativi rifiutati (403: ruolo, capability, studio non visibile, scritture
   dirette, cancellazione massiva, cambio di sponsor) sono registrati, con esito `4` e il motivo
