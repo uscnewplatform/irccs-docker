@@ -746,3 +746,19 @@ Nella scheda _Distributori_ il coordinatore imposta il fornitore dello studio: c
 (subentro), con un giorno di decorrenza (vuoto = subito). L'impostazione preseleziona _Chi spedisce_ nelle nuove
 conferme di richiesta; fino al giorno di subentro si propone la casa farmaceutica. Il coordinatore puo' cambiare la
 scelta richiesta per richiesta e le richieste gia' confermate non cambiano. Senza impostazione si propone lo sponsor.
+
+== Avvisi ai richiedenti e scadenza dei lotti
+
+La scheda _Invia avvisi_ (solo coordinatore) guida in tre passaggi: *Destinatari* (gli indirizzi di chi ha presentato
+richieste per lo studio — referente, direttore e farmacia del centro — tutti insieme o uno alla volta), *Oggetto*
+(_Avviso_, _Ritiro_, _Scadenza_, _Info_, con il testo) e *Invio*.
+
+* *Manuale*: `POST ResearchStudy/{id}/drug-supply/notices`. Il servizio accetta solo indirizzi dei richiedenti dello
+  studio (nessun indirizzo a piacere), testo fino a 2000 caratteri, fino a 500 destinatari.
+* *Automatico*: nelle impostazioni dello studio (`alerts`) si scelgono oggetto, frequenza (giorni) e, per la
+  _Scadenza_, il preavviso. Un job giornaliero (`irccs.drug-supply.alerts.cron`, default 07:00; spegnibile con
+  `irccs.drug-supply.alerts.enabled=false`) controlla gli studi con l'invio attivo: se e' dovuto, per la _Scadenza_
+  scrive l'elenco dei lotti attivi, con confezioni, che scadono entro il preavviso e lo invia ai destinatari configurati
+  dello studio (gestori del farmaco) piu' agli indirizzi scelti; per gli altri oggetti invia il testo salvato.
+  Ogni invio lascia una `Communication` (categoria `drug-supply-alert`), che serve anche a sapere quando e' stato
+  l'ultimo: salvare le impostazioni non va quindi in conflitto con il job.
