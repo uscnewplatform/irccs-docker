@@ -101,7 +101,15 @@ I farmaci vengono dal *catalogo condiviso delle Medication*, uguale per tutti gl
 
 * Il back office *Farmaci* (menu *Farmaci*, permesso `internal:ui:farmaci`) mostra *una riga per Medication*, con
   nome, dosaggio, forma e *Usato in* (le terapie che usano il farmaco). La casella *Da richiedere* attiva o disattiva
-  (`ingredient.isActive` di tutti gli ingredienti) la richiesta di quel farmaco, per tutti gli studi. *Nuovo farmaco* e
+  la richiesta di quel farmaco, per tutti gli studi (presenti e futuri: i farmaci di uno studio puntano alle `Medication`
+  del catalogo condiviso). Un farmaco *non* richiedibile porta l'`identifier`
+  `http://irccs.pascale.it/fhir/drug-supply/not-requestable` con valore `true` (cercabile con
+  `Medication?identifier=<sistema>|true`); l'assenza vale "da richiedere". Il servizio tiene un solo identifier di questo
+  tipo a ogni salvataggio. Fino alla migrazione dei dati, un farmaco con un ingrediente `isActive=false` resta non
+  richiedibile (ripiego transitorio, da togliere in un rilascio successivo); il lotto non copia né flag né identifier.
+  Il flag è globale sul catalogo, non per studio: un comportamento diverso per studio è un'evoluzione futura.
+  L'identifier è un marcatore e non l'identità del prodotto; conta solo con valore esatto `true` (altri valori vengono
+  tolti al salvataggio). *Nuovo farmaco* e
   *Modifica* aprono un dialogo con nome, dosaggio e forma, e un'anteprima del nome che comparirà nella richiesta.
   I permessi `medication:create` e `medication:update` servono per aggiungere o modificare un farmaco del catalogo.
 * *Dosaggio e forma* distinguono due confezioni dello stesso principio attivo, che sono due Medication diverse (es.
@@ -140,6 +148,12 @@ Richiesta --> Ordinata --> Spedita --> Consegnata
 | Distributore, scelto dall'elenco dei distributori dello studio (vedi <<gestione-farmaco>>; se l'elenco è vuoto si
   scrive a mano), e data dell'ordine. Nome e contatti del distributore restano nella richiesta e nel PDF, anche se poi
   l'elenco cambia; il PDF non parte da solo: si scarica e si invia al distributore.
+  Per ogni farmaco il coordinatore può *ridurre* le confezioni approvate (mai aumentarle, minimo 1): se cambia
+  qualcosa il motivo è obbligatorio. La quantità richiesta resta in `SupplyRequest.quantity`; l'approvata è il
+  parametro `approved-packages` della stessa SupplyRequest (assente = approvata come richiesta). Richieste, approvate
+  e motivo compaiono nel dettaglio, nel PDF, nella storia (Provenance) e nell'email al centro. In spedizione non si
+  superano le confezioni approvate (422 `drugSupply.field.shipExceedsApproved`); riaprendo la richiesta
+  l'approvazione cade.
 
 | Spedisci
 | Coordinatore
@@ -393,7 +407,7 @@ Una richiesta è un ordine con una o più righe, una per farmaco:
 
 | `Provenance`
 | Chi ha fatto cosa e quando, con la nota o il motivo: per un ordine (target il `Task`) e per un lotto (target la
-  `Medication` del lotto, attività `lot-create`, `lot-update`, `lot-withdraw`, `lot-reactivate`, `lot-delete`; `lot-identifier-backfill` per lo script di migrazione)
+  `Medication` del lotto, attività `lot-create`, `lot-update`, `lot-withdraw`, `lot-reactivate`, `lot-delete`). Gli script di migrazione scrivono la loro `Provenance`: `lot-identifier-backfill` sulle spedizioni, `requestable-identifier-migration` sui farmaci del catalogo e sui lotti
 
 | `Communication` (`drug-supply-notification`)
 | Esito di un avviso email: evento, destinatari, esito per destinatario, tentativi (vedi <<Avvisi email>>)
@@ -510,9 +524,12 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
 * *Limiti accettati (fuori PASTRL-789)*: nessuna spedizione parziale per riga; la prima richiesta suggerita vale per il
   centro e non per farmaco; lo sponsor non fa richieste per il proprio centro; studio senza sponsor rifiutato (409).
   I lock in memoria per studio restano per ridurre i conflitti: l'unicità tra istanze è garantita da `If-Match`. Provato su pascale-local con due istanze del servizio: 20 nuove richieste in parallelo hanno avuto numeri distinti (nessun duplicato, nessun 5xx), con 5 ritentativi interni risolti. Non provate in parallelo le confezioni residue dei lotti.
+* *`Medication.identifier` come marcatore*: il segnale "non richiedibile" è un identifier standard R4 usato come marcatore
+  ricercabile e non come identità del prodotto. È una scelta consapevole: `meta.tag` su HAPI non si toglie con un PUT
+  (serve `$meta-delete`, negato dall'interceptor regolatorio) e `Medication.status` in R4 non indica l'appartenenza a un
+  formulario. Il flag resta globale sul catalogo.
 * *Conformità FHIR R4 ereditata dalla piattaforma*: l'extension `group_ids` ha un URL relativo (errore di validazione
-  su tutte le risorse della piattaforma, non solo di questa funzione); "da richiedere" usa `ingredient.isActive`, che in
-  R4 indica principio attivo o eccipiente; la riga della richiesta indica il farmaco con un `CodeableConcept` (coding
+  su tutte le risorse della piattaforma, non solo di questa funzione); la riga della richiesta indica il farmaco con un `CodeableConcept` (coding
   `drug-supply/medication`) e non con `itemReference`. Da rivedere insieme al resto della piattaforma.
 * *Studio senza sponsor*: nessuno potrebbe gestire le richieste, quindi il servizio le rifiuta (409
   `drugSupply.study.noSponsor`) e la pagina lo segnala al posto di _Nuova richiesta_. Lo sponsor lo indica un superadmin.
@@ -657,3 +674,12 @@ dell'errore, le altre gli altri campi non validi):
   `researchStudy.sponsorChange`), anche quando uno studio senza sponsor lo riceve; se lo sponsor attuale non si
   riesce a leggere l'aggiornamento è rifiutato (503): dallo sponsor dipendono visibilità dei pazienti e gestione del farmaco. Il dialogo di
   nomina elenca al massimo 500 organizzazioni.
+
+[[migrazione-richiedibile]]
+=== Migrazione "da richiedere" (PASTRL-798)
+
+Script `data-import/requestable-identifier-migration/migra-richiedibile-identifier.py`: dry-run di default, `--apply` con
+conferma dell'host, `If-Match` e `Provenance` (`requestable-identifier-migration`). Aggiunge l'identifier ai farmaci del
+catalogo con almeno un ingrediente `isActive=false` e toglie quei valori; ripulisce `isActive` dai lotti già creati. Va
+puntato all'HAPI diretto, non al servizio. Ordine di rilascio obbligatorio: servizio, dashboard, poi migrazione. Dopo la
+migrazione la prontezza degli studi si aggiorna entro 30 secondi (cache per istanza).
