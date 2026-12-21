@@ -194,6 +194,15 @@ Regole del flusso:
 * Le richieste già *rifiutate* in passato restano visibili e il coordinatore può riaprirle; il rifiuto non esiste più
   come azione.
 
+==== Report di tracciamento
+
+La scheda *Tracciamento* di Gestione farmaco elenca una riga per ogni lotto spedito dello studio, in tre gruppi di colonne:
+*Richiesta* (centro, data, numero), *Farmaco* (nome e forma farmaceutica o unità) e *Fornitura* (lotto, quantità, scadenza e
+stato). Filtri per centro, farmaco, periodo e stato; esportazione CSV e PDF (intestazioni blu come gli altri documenti).
+Il coordinatore vede tutti i centri dello studio, un centro solo le proprie forniture. Sul telefono le righe diventano schede.
+Endpoint su studio-clinico: `GET .../drug-supply/report`, che riusa le consegne di spedizione dei lotti: nessuna risorsa nuova.
+La forma viene dalla `Medication` del lotto (copiata dal farmaco): se il farmaco non ha forma, la colonna resta vuota.
+
 ==== Documento di ricezione firmato
 
 Il PDF stampato con il farmaco ha la sezione *Ricezione* (nome, data, firma, «Il farmaco è arrivato in buone condizioni? Sì / No»
