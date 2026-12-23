@@ -110,14 +110,23 @@ I farmaci vengono dal *catalogo condiviso delle Medication*, uguale per tutti gl
   Il flag è globale sul catalogo, non per studio: un comportamento diverso per studio è un'evoluzione futura.
   L'identifier è un marcatore e non l'identità del prodotto; conta solo con valore esatto `true` (altri valori vengono
   tolti al salvataggio). *Nuovo farmaco* e
-  *Modifica* aprono un dialogo con nome, dosaggio e forma, e un'anteprima del nome che comparirà nella richiesta.
+  *Modifica* aprono un dialogo con nome, dosaggio, forma e contenuto della confezione, e un'anteprima del nome che comparirà nella richiesta.
   I permessi `medication:create` e `medication:update` servono per aggiungere o modificare un farmaco del catalogo.
 * *Dosaggio e forma* distinguono due confezioni dello stesso principio attivo, che sono due Medication diverse (es.
   Metformina 500 mg e 850 mg). Il dosaggio sta in `ingredient[0].strength` (`Ratio`: numeratore in UCUM, mg/g/mcg/UI/mL;
   denominatore 1 compressa, capsula, flaconcino, mL o altra unità). La forma sta in `Medication.form`: testo e, per le
   forme verificate, il codice EDQM Standard Terms (`http://standardterms.edqm.eu`: 10219000 compressa, 10221000
   compressa rivestita con film, 10210000 capsula rigida, 10211000 capsula molle); le altre forme si salvano col solo
-  testo. Il nome mostrato nella richiesta è `nome dosaggio · forma`, es. *Metformina 850 mg · compressa*.
+  testo. Il nome mostrato nella richiesta è `nome dosaggio · forma · confezione`, es. *Metformina 850 mg · compressa ·
+  28 compresse* (senza un dato, quella parte manca).
+* Il *contenuto della confezione* sta in `Medication.amount` (`Ratio`: es. 28 compresse / 1 confezione; UCUM solo per
+  mL e g, le altre unità sono testo). Due confezioni dello stesso farmaco (28 e 56 compresse) sono due Medication, con
+  lotti distinti, e restano distinte nella richiesta, nella terapia, nei lotti e nel report.
+* Per i farmaci *Da richiedere* il dialogo chiede dosaggio, forma e contenuto. I farmaci già a catalogo e incompleti
+  restano richiedibili: nelle richieste le voci mancanti mostrano "—" e il gestore ha l'avviso non bloccante
+  `incomplete-drug` (vedi <<prontezza>>).
+* Su un farmaco con lotti o richieste un dato mancante si può *completare*; uno presente non si cambia né si toglie (409
+  `drugSupply.medication.inUse`).
 * *Usato in* legge al massimo 1000 terapie (`ActivityDefinition`) visibili all'utente: oltre, l'elenco è parziale.
 * Nel designer dello studio, la terapia ha un titolo libero e una *selezione multipla di farmaci del catalogo*
   (almeno uno è obbligatorio).
@@ -137,13 +146,10 @@ Richiesta --> Ordinata --> Spedita --> Consegnata
 
 | Nuova richiesta
 | Centro richiedente
-| Farmaci e numero di confezioni, giacenza al centro, pazienti in trattamento, data di consegna desiderata, richiedente,
-  *study nurse* (facoltativo), direttore della farmacia e responsabile della ricezione (scelti tra i Practitioner attivi
-  del centro, letti da `GET .../drug-supply/requesters` con la stessa regola dell'invio), dati della farmacia. Solo su
-  uno studio aperto ai centri (vedi <<prontezza>>). Prima dell'invio compare un riepilogo da confermare. Lo study nurse compare nel
-  dettaglio e nel PDF.
+| I quattro blocchi del modulo (vedi <<modulo>>). Solo su uno studio aperto ai centri (vedi <<prontezza>>). Prima
+  dell'invio compare un riepilogo da confermare.
 
-| Ordina
+| Ordina (pulsante _Conferma richiesta_)
 | Coordinatore
 | Distributore, scelto dall'elenco dei distributori dello studio (vedi <<gestione-farmaco>>; se l'elenco è vuoto si
   scrive a mano), e data dell'ordine. Nome e contatti del distributore restano nella richiesta e nel PDF, anche se poi
@@ -153,7 +159,7 @@ Richiesta --> Ordinata --> Spedita --> Consegnata
   parametro `approved-packages` della stessa SupplyRequest (assente = approvata come richiesta). Richieste, approvate
   e motivo compaiono nel dettaglio, nel PDF, nella storia (Provenance) e nell'email al centro. In spedizione non si
   superano le confezioni approvate (422 `drugSupply.field.shipExceedsApproved`); riaprendo la richiesta
-  l'approvazione cade.
+  l'approvazione cade. Qui si conferma anche la data di consegna (vedi <<consegna>>).
 
 | Spedisci
 | Coordinatore
@@ -178,7 +184,8 @@ Richiesta --> Ordinata --> Spedita --> Consegnata
 | Coordinatore, su una richiesta annullata
 | Nessuno; la richiesta torna in stato *Richiesta* e riparte dall'ordine. Ordine e spedizione registrati prima
   dell'annullamento non valgono più, ma la spedizione annullata e i suoi lotti restano salvati (servono a ritrovare
-  dove è andato un lotto); il dettaglio mostra solo la spedizione corrente.
+  dove è andato un lotto). Finché la richiesta è annullata, dettaglio, elenco e PDF mostrano la spedizione annullata; dopo
+  la riapertura resta solo nella cronologia e nella ricerca lotto, e contano le sole spedizioni valide.
 |===
 
 Regole del flusso:
@@ -187,31 +194,142 @@ Regole del flusso:
 * Le date seguono i passaggi e non sono nel futuro: ordine non prima della richiesta, spedizione non prima
   dell'ordine, ricezione non prima della spedizione, tutte non oltre oggi. Il lotto deve essere spedibile sia alla
   data di spedizione indicata sia oggi: una spedizione retrodatata non può usare un lotto già scaduto.
-* Una richiesta inviata *non si corregge*: si può solo annullare e, se serve, riaprire. Il centro può anche usare
-  *Ripeti richiesta*, che apre una nuova richiesta già compilata con i dati di quella esistente.
+* Il *centro* non corregge una richiesta inviata. Il gestore del farmaco può modificarla finché è inviata o ordinata,
+  se la modifica è accesa (vedi <<modifica>>); altrimenti si annulla e, se serve, si riapre. Il centro può usare
+  *Ripeti richiesta*, che apre una nuova richiesta compilata con i dati di quella esistente (giacenza e pazienti
+  esclusi).
 * Ogni passaggio porta la versione dell'ordine letta dall'utente (`meta.versionId`); il servizio aggiorna l'ordine con
   `If-Match`: se due utenti agiscono insieme, il secondo riceve un conflitto (409) e deve ricaricare.
 * Le richieste già *rifiutate* in passato restano visibili e il coordinatore può riaprirle; il rifiuto non esiste più
   come azione.
 
-==== Report di tracciamento
+[[modulo]]
+=== Il modulo della richiesta
 
-La scheda *Tracciamento* di Gestione farmaco elenca una riga per ogni lotto spedito dello studio, in tre gruppi di colonne:
-*Richiesta* (centro, data, numero), *Farmaco* (nome e forma farmaceutica o unità) e *Fornitura* (lotto, quantità, scadenza e
-stato). Filtri per centro, farmaco, periodo e stato; esportazione CSV e PDF (intestazioni blu come gli altri documenti).
-Il coordinatore vede tutti i centri dello studio, un centro solo le proprie forniture. Sul telefono le righe diventano schede.
+[cols="1,3"]
+|===
+| Blocco | Campi e regole
+
+| 1. Centro richiedente
+| *Sperimentatore principale* (obbligatorio, tra le persone attive del centro; proposto dall'ultima richiesta, per nome,
+  solo se corrisponde a una sola persona). *Referente*: è chi è collegato, non si sceglie. *Study nurse* facoltativo.
+
+| 2. Farmaci richiesti
+| Per ogni riga: farmaco, poi la versione (dosaggio, forma, confezione; già scelta se lo studio ne ha una sola) e le
+  confezioni (almeno 1). Sotto compare il totale (confezioni per contenuto). Data di consegna desiderata con almeno 5
+  giorni lavorativi di preavviso; in creazione sabato, domenica e festivi sono rifiutati anche dal servizio (422
+  `drugSupply.field.desiredDeliveryDate`; vedi _Calendario unico_).
+
+| 3. Farmacia del centro
+| Obbligatori: direttore, responsabile della ricezione, telefono, email, unità operativa, azienda ospedaliera, via,
+  numero civico, CAP, città, provincia, almeno un giorno e una fascia oraria di ricezione. Facoltativi: edificio, piano
+  (si scrive solo il valore, es. "B" e "-1": "Edificio" e "piano" li aggiunge il servizio), seconda fascia oraria.
+  Fasce in formato `HH:mm`, al massimo due, inizio prima della fine, non sovrapposte (contigue ammesse).
+
+| 4. Stato del centro
+| Per ogni farmaco giacenza al centro (confezioni) e pazienti in trattamento, interi non negativi, sempre obbligatori
+  per il servizio. Vedi _Prima richiesta_ qui sotto.
+|===
+
+*Referente dal profilo.* Il servizio cerca il `Practitioner` attivo con `identifier` uguale al `sub` del token e del
+centro del gruppo attivo (tra più profili vale quello del centro attivo); il `center.requesterId` mandato dal client si
+ignora. Se il profilo non c'è, la richiesta è rifiutata (422 `drugSupply.requester.noProfile`) e il modulo non permette
+l'invio: vale anche per un superadmin senza profilo nel centro. Un telefono assente dal profilo è segnalato ma non
+blocca. In modifica il referente resta quello della richiesta, anche se non è più attivo.
+
+*Titoli.* Per le persone: `Dr.`, `Dr.ssa`, `Prof.`, `Prof.ssa`, `Sig.`, `Sig.ra` o vuoto (422
+`drugSupply.field.title`). Il modulo propone quello dell'ultima richiesta (per il referente solo se è la stessa
+persona), altrimenti `Practitioner.name.prefix`; la scelta è salvata nella richiesta e il profilo non cambia.
+
+*Prima richiesta.* "Prima" vale per centro *e* farmaco nello studio: giacenza e pazienti partono da 0 e le confezioni
+suggerite dal gestore sono già compilate. Le richieste annullate o rifiutate non contano, salvo quelle annullate con la
+merce *rimasta al centro*. Una riga vecchia senza id del farmaco vale per tutti i farmaci che quel testo può indicare
+(il campo resta vuoto da compilare, non va a 0). È un aiuto alla compilazione: il servizio chiede i due numeri sempre.
+
+[[consegna]]
+=== Consegna confermata
+
+Alla conferma il gestore può confermare una data diversa da quella chiesta: un giorno lavorativo da oggi in poi, anche
+sotto i 5 giorni (422 `drugSupply.field.confirmedDelivery`). Il modulo propone la data chiesta o, se non è più valida,
+il primo giorno utile. Se la data cambia serve il motivo (422 `drugSupply.field.approvalReason`; è lo stesso motivo
+delle quantità ridotte), che resta nella storia. La data chiesta dal centro non si modifica mai. La confermata sta in
+`Task.restriction.period.end`, compare nel dettaglio, nel PDF e nelle email successive, e cade con la riapertura. Sotto
+i 5 giorni il gestore vede un avviso che non blocca.
+
+[[modifica]]
+=== Modifica della richiesta
+
+Il gestore del farmaco corregge una richiesta *inviata o ordinata* (pulsante _Modifica_, `PUT
+.../drug-supply/orders/{ordine}` con `version`, `reason` obbligatorio, `draft` e, per una richiesta ordinata,
+`confirmedDeliveryDate`). Il centro della richiesta, il referente e la data chiesta non cambiano; le persone si
+scelgono tra quelle del centro della richiesta. La storia riporta motivo e valori prima e dopo.
+
+L'*approvazione* di una riga (`approved-packages`) resta se le sue confezioni richieste non cambiano. Se cambiano cade, e
+la storia lo dice ("Approvazione di N confezioni annullata: confezioni richieste da A a B"); una riga tolta, o con il
+farmaco sostituito, la perde con sé. Il modulo avvisa prima di salvare, elencando le righe interessate.
+
+*Merce già spedita.* Un farmaco con consegne nella richiesta (anche annullate, rientrate o distrutte, quindi anche dopo
+annullo e riapertura) non si toglie né si sostituisce: 409 `drugSupply.referenced`, nulla viene scritto. Quantità e
+altri campi della riga restano modificabili. Il controllo lo fa il servizio perché in R4 `SupplyDelivery.basedOn` non ha
+un parametro di ricerca e HAPI cancellerebbe la riga lasciando il riferimento a vuoto; se le consegne non si leggono non
+si scrive.
+
+La modifica invia una email solo se cambia la consegna di una richiesta ordinata (vedi <<avviso-consegna>>).
+
+La funzione ha due interruttori, spenti di default, da accendere *insieme*:
+
+[cols="2,3"]
+|===
+| Interruttore | Effetto
+
+| `DRUG_SUPPLY_ORDER_EDIT_ENABLED=true` (studio-clinico, `drug-supply.order-edit-enabled`)
+| Il servizio accetta la modifica; spento risponde 409 `drugSupply.editDisabled`
+
+| `VITE_APP_DRUG_ORDER_EDIT_ENABLED=true` (dashboard, `window.APP_CONFIG` in `config.js`)
+| Il pulsante _Modifica_ è attivo; spento resta disabilitato con la spiegazione
+|===
+
+*Righe vecchie.* Le richieste già salvate si leggono come prima: ogni campo nuovo può mancare e niente viene
+inventato. In modifica vanno completati i campi mancanti (per esempio il civico, che prima stava nella via, e gli
+orari, che erano testo libero). Una riga con il solo testo del farmaco si collega al farmaco riconosciuto *oggi* nello
+studio, se il riconoscimento è univoco.
+
+*Storia e persone.* Per study nurse, direttore e responsabile della ricezione la storia confronta titolo e id della
+persona (per le righe senza id, il nome normalizzato): un nome corretto nel profilo non compare come cambio se la
+persona è la stessa. Per l'indirizzo c'è una sola voce, _indirizzo di consegna_, col testo completo.
+
+=== Report di tracciamento
+
+La scheda *Tracciamento* di Gestione farmaco elenca una riga per ogni lotto spedito dello studio, con 12 colonne in tre
+gruppi: *Richiesta* (studio, centro, data, numero), *Farmaco* (nome, dosaggio, forma, confezione) e *Fornitura* (lotto,
+quantità, scadenza, stato). Filtri per centro, farmaco (28 e 56 compresse sono voci distinte), periodo e stato;
+esportazione CSV e PDF (intestazioni blu come gli altri documenti).
+Il coordinatore vede tutti i centri dello studio, un centro solo le proprie forniture. Sotto i 900 px di larghezza le
+righe diventano schede, come nelle tabelle di _Farmaci e lotti_ e del catalogo _Farmaci_.
 Endpoint su studio-clinico: `GET .../drug-supply/report`, che riusa le consegne di spedizione dei lotti: nessuna risorsa nuova.
-La forma viene dalla `Medication` del lotto (copiata dal farmaco): se il farmaco non ha forma, la colonna resta vuota.
+Nome, dosaggio, forma e confezione vengono dal catalogo per id del farmaco (se manca, dalla `Medication` del lotto); un
+dato assente lascia la cella vuota.
 
-==== Documento di ricezione firmato
+=== Documento di ricezione firmato
 
-Il PDF stampato con il farmaco ha la sezione *Ricezione* (nome, data, firma, «Il farmaco è arrivato in buone condizioni? Sì / No»
-e, se No, il problema). Il centro lo fa firmare e lo carica nella scheda *Documenti di ricezione* di Gestione farmaco o nel
+Il PDF della richiesta ha cinque sezioni:
+
+. *Centro richiedente*: sperimentatore, referente, study nurse (se c'è), con titoli e telefoni.
+. *Farmaci richiesti*: date (richiesta, consegna chiesta e confermata), per ogni farmaco dosaggio e forma, contenuto
+  della confezione, confezioni richieste e approvate, lotto e scadenza; in fondo, se ci sono, distributore con contatti,
+  data dell'ordine e di spedizione. Se spedisce l'azienda farmaceutica, lo spazio per lotto, scadenza e confezioni è da
+  scrivere a mano.
+. *Farmacia del centro*: direttore, responsabile, telefono e email, indirizzo completo, giorni e orari.
+. *Stato del centro*: giacenza e pazienti per farmaco ("—" se la richiesta non li ha).
+. *Ricezione*: data, «Il farmaco è arrivato in buone condizioni? Sì / No», il problema se No, _Altro da segnalare_,
+  nome di chi riceve e firma (dopo la ricezione riporta i dati registrati).
+
+Il centro lo fa firmare e lo carica nella scheda *Documenti di ricezione* di Gestione farmaco o nel
 riquadro *Documento di ricezione* del dettaglio (PDF, JPG o PNG, fino a 10 MB, un file per fornitura, sostituibile).
 Il coordinatore lo scarica dalla stessa scheda.
 
-Finché manca il documento di una fornitura spedita (o consegnata), il centro non può inserire nuove richieste nello stesso
-studio: il servizio risponde 409 `drugSupply.receiptDocumentMissing` e la dashboard mostra quali richieste mancano.
+Finché manca il documento di una fornitura spedita (o consegnata), il centro non può chiedere di nuovo *lo stesso
+farmaco* nello stesso studio (gli altri farmaci si possono chiedere): il servizio risponde 409 `drugSupply.receiptDocumentMissing` e la dashboard mostra quali richieste mancano.
 Il blocco vale solo per le forniture spedite dal giorno impostato in `drug-supply.receipt-required-from`
 (`yyyy-MM-dd`, variabile `DRUG_SUPPLY_RECEIPT_REQUIRED_FROM`); vuota = blocco spento, e il pregresso non blocca mai
 (il documento si può caricare comunque).
@@ -239,7 +357,8 @@ dello studio. Il PDF della richiesta è disponibile in ogni stato.
 Le email partono dal servizio (`DrugSupplyNotifier` in `irccs-studio-clinico`, con `EmailService` di i3-mail e lo
 stesso layout delle altre email della piattaforma) *dopo* che la transazione del passaggio è riuscita, in un thread a
 parte: un errore di invio non annulla mai il passaggio e non rallenta la risposta. L'email riporta studio, numero
-della richiesta, centro, farmaci e confezioni, data di consegna desiderata, nota o motivo, alla spedizione i lotti
+della richiesta, centro, farmaci e confezioni, data di consegna (quella confermata dal gestore, se c'è, altrimenti la
+desiderata), nota o motivo, alla spedizione i lotti
 (numero, scadenza, confezioni: solo quelli della spedizione in corso), e il link alla richiesta
 (`<app.mail.platform-url>/drug-supply/<studio>/<ordine>`). Nessun dato di pazienti. Lingua: quella
 dell'organizzazione destinataria (`Organization.language`: `en` inglese, `fr` francese, `de` tedesco, altrimenti
@@ -254,7 +373,18 @@ italiano).
 | spedizione | - | referente + direttore della farmacia + email della farmacia + responsabile della ricezione
 | ricezione | sì | -
 | annullo, riapertura | sì | referente + direttore della farmacia + email della farmacia
+| consegna cambiata (`delivery-date`) | - | referente + direttore della farmacia + email della farmacia
 |===
+
+[[avviso-consegna]]
+*Consegna cambiata.* Parte dalla modifica di una richiesta *ordinata*, dopo il salvataggio, solo se cambia la consegna
+che vale (la confermata o, in mancanza, la chiesta). L'email riporta data precedente, data nuova e motivo. L'evento non
+si sceglie tra quelli dei destinatari. La data precedente è l'ultima arrivata ad almeno un destinatario (gli avvisi mai
+arrivati a nessuno si saltano; una conferma successiva fa ripartire il conto); se coincide con la nuova non si invia.
+Ogni cambio ha la sua `Communication`, con le due date in `payload`. Un avviso superato da un cambio successivo, o di una
+richiesta non più ordinata né spedita, non parte e resta in stato `stopped`. Un invio non riuscito non annulla la
+modifica: si ritenta come gli altri avvisi. Gli avvisi di uno stesso ordine escono uno alla volta, in ordine (dentro la
+singola istanza del servizio).
 
 *Gestore del farmaco* (farmacovigilanza, farmacista, coordinatore): si configura per studio dalla scheda *Avvisi
 email* della pagina <<gestione-farmaco>> (coordinatore o superadmin). Il servizio salva i destinatari nella risorsa
@@ -281,11 +411,35 @@ Voci non valide si ignorano (log WARN con il numero). Se lo studio *non ha voci*
 associati allo studio (`group_ids`) che appartengono allo sponsor e hanno la capability `internal:manage:drug-supply`
 (log WARN). Un destinatario di tipo gruppo deve essere un gruppo dello sponsor associato allo studio.
 
-*Esito e ritentativi*: ogni avviso lascia una `Communication` (una per evento e per lato, gestore o centro), legata
-all'ordine (`basedOn`), con i destinatari (`Practitioner` o `mailto:`) e l'esito di ciascuno. `completed` se tutte le
-email sono partite; `not-done` con motivo `send-failed` (SMTP) o `no-recipients` (nessun destinatario: va sistemata la
-configurazione). Un job (`irccs.drug-supply.notification.retry-interval`, default 15 minuti) ritenta solo i destinatari
-falliti, fino a 5 tentativi. Gli avvisi si spengono con `irccs.drug-supply.notification.enabled=false`.
+*Scrittura e invio*: ogni avviso è una `Communication` (una per evento e per lato, gestore o centro), legata all'ordine
+(`basedOn`), scritta *nella stessa transazione del passaggio* in stato `preparation`. L'invio la prende in carico
+(`in-progress`, con `If-Match`: tra due istanze invia una sola) e registra l'esito di ogni destinatario: `completed` se
+tutte le email sono partite; `not-done` con motivo `send-failed` (posta, o destinatari non leggibili in quel momento) o
+`no-recipients` (studio senza destinatari: va sistemata la configurazione, non si ritenta); `stopped` se non va più
+inviata. L'ora dell'evento è in `identifier.period.start`.
+
+*Ritentativi*: un job (`irccs.drug-supply.notification.retry-interval`, default 15 minuti) ritenta solo chi non ha
+ricevuto, con attese di 15m, 30m, 1h, 2h, 4h e poi ogni 6h, fino a `irccs.drug-supply.notification.max-age` (default
+48h) dall'evento; non c'è un numero massimo di tentativi. Riprende anche gli avvisi rimasti fermi in `preparation` o
+`in-progress` da più di `irccs.drug-supply.notification.stale-after` (default 5 minuti). Aspetta la coda di un ordine al
+massimo `irccs.drug-supply.notification.retry-wait` (default 2 minuti), poi lo salta fino al giro successivo. Gli avvisi
+si spengono con `irccs.drug-supply.notification.enabled=false`.
+
+[cols="1,2",options="header"]
+|===
+| Momento dell'arresto o guasto | Cosa succede all'email
+
+| Prima o durante la transazione del passaggio | Passaggio non salvato, nessuna email dovuta
+| Dopo la transazione, prima dell'invio | Resta `preparation`; il job la invia dopo `stale-after` (5m, giro ogni 15m)
+| Durante l'invio o prima di registrare l'esito | Resta `in-progress`; il job la ripete a tutti (possibile doppia)
+| Posta ferma o invio fallito | `not-done`; ritentata dopo 15m, 30m, 1h, 2h, 4h, poi ogni 6h, solo a chi non ha ricevuto
+| Keycloak/HAPI non rispondono sui destinatari | Parte a chi si legge; `not-done` e ripresa dei soli mancanti
+| Ancora non riuscita dopo 48h dall'evento | `not-done` definitivo, visibile tra i non inviati
+| Avvisi spenti al momento del passaggio | Nessuna email, neanche dopo
+| Avvisi spenti o servizio fermo oltre 48h con avviso già scritto | `preparation` diventa `stopped` (WARN col numero, non compare tra i non inviati); `in-progress` diventa `not-done`
+| Studio senza destinatari (letti tutti) | `not-done/no-recipients`, non ritentata
+| Due istanze sullo stesso avviso | Ne invia una sola
+|===
 
 [[prontezza]]
 == Studio da configurare (prontezza)
@@ -306,6 +460,7 @@ cache o subito con `fresh=true` (pulsante _Verifica di nuovo_ della dashboard, s
 | `check-failed` | bloccante, temporaneo | verifica non riuscita ora (es. gruppi Keycloak non leggibili): lo studio non
   risulta aperto finché non riesce
 | `no-shippable-lot` | avviso | nessun lotto attivo, non scaduto, con confezioni
+| `incomplete-drug` | avviso | un farmaco richiedibile non ha dosaggio, forma o contenuto della confezione
 | `no-center` | avviso | nessun gruppo dei centri dello studio ha la capability
 | `unverified` | avviso, temporaneo | gruppi dei centri non leggibili ora
 |===
@@ -321,12 +476,14 @@ xref:ms-studio-clinico::gestione-farmaco.adoc#prontezza[MS Studio Clinico, pront
 [[gestione-farmaco]]
 == Gestione farmaco
 
-Pagina `/drug-supply/<studio>` della dashboard, con sei schede (`?tab=`): *Richieste* (`requests`), *Farmaci e
-lotti* (`lots`), *Ricerca lotto* (`search`), *Avvisi email* (`notifications`), *Distributori* (`distributors`) e *Gestori*
-(`managers`). La vede chi vede la richiesta farmaco
+Pagina `/drug-supply/<studio>` della dashboard, a schede (`?tab=`): *Richieste* (`requests`), *Documenti di ricezione*
+(`receipts`), *Tracciamento* (`tracking`), *Farmaci e lotti* (`lots`, solo gestore), *Ricerca lotto* (`search`), *Avvisi
+email* (`notifications`), *Invia avvisi* (`notices`), *Distributori* (`distributors`) e *Gestori* (`managers`). La vede
+chi vede la richiesta farmaco
 dello studio (stessa capability `internal:manage:drug-supply`). Il *gestore del farmaco* (sponsor o organizzazione nominata) modifica
-lotti e impostazioni; un *centro partecipante* vede lotti e avvisi in sola lettura e nella ricerca trova solo le
-proprie spedizioni.
+lotti e impostazioni; un *centro partecipante* non vede i lotti a magazzino né le loro scadenze (la scheda non c'è e
+`GET .../lots` gli risponde coi soli farmaci, con `lots` vuoto), vede le altre schede in sola lettura e nella ricerca, nel
+tracciamento e nel dettaglio trova solo le proprie forniture.
 
 *Voce di menu Gestione Farmaco*. Oltre che dalla card dello studio in home, la pagina si raggiunge dalla voce di menu
 *Gestione Farmaco* (`/drug-supply`): elenca gli studi con la richiesta farmaco visibili all'utente (sponsor e centri
@@ -425,11 +582,12 @@ Una richiesta è un ordine con una o più righe, una per farmaco:
 | L'ordine: stato (`status` e `businessStatus`), identificativo progressivo per studio, centro richiedente, studio,
   dati dei passaggi, gruppi di visibilità (`group_ids`). All'ordine il distributore scelto è copiato come
   `Organization` contenuta `#distributore` (nome, tipo, identifier `http://irccs.pascale.it/fhir/drug-supply/distributor`,
-  telecom), puntata da `Task.owner`; il nome anche nell'extension `drug-supply-distributor`. La riapertura li toglie.
+  telecom), puntata da `Task.owner`; il nome anche nell'extension `drug-supply-distributor`. La riapertura li toglie. La
+  consegna confermata è `restriction.period.end`, anch'essa tolta dalla riapertura.
 
 | `SupplyRequest`
 | Una per farmaco: quantità, giacenza, pazienti in trattamento, data desiderata, e la "fotografia" di centro, farmacia e
-  sede di consegna come risorse contenute. Il farmaco (`itemCodeableConcept`) è la Medication del catalogo: `text` =
+  sede di consegna come risorse contenute (vedi <<fhir-modulo>>). Il farmaco (`itemCodeableConcept`) è la Medication del catalogo: `text` =
   nome mostrato, coding `http://irccs.pascale.it/fhir/drug-supply/medication\|<id Medication>` e, per compatibilità,
   `CodeSystem/requestable-drug`. Le righe salvate prima (solo testo) si riconoscono ancora dal testo, se indica un solo
   farmaco dello studio. Lo study nurse è un `contact` `study-nurse` del centro contenuto, con l'extension
@@ -449,7 +607,7 @@ Una richiesta è un ordine con una o più righe, una per farmaco:
 | Esito di un avviso email: evento, destinatari, esito per destinatario, tentativi (vedi <<Avvisi email>>)
 
 | `Medication` (lotto)
-| Un lotto dell'elenco dello studio: `batch.lotNumber` e `batch.expirationDate`, `meta.tag`
+| Un lotto dell'elenco dello studio (copia anche `amount` dal farmaco): `batch.lotNumber` e `batch.expirationDate`, `meta.tag`
   `http://irccs.pascale.it/fhir/CodeSystem/drug-supply\|drug-supply-lot`, identifier
   `http://irccs.pascale.it/fhir/drug-supply/lot-of-study/<studio>\|<numero>`, extension `drug-supply-lot-study`
   (lo studio: `workflow-researchStudy` non è ammessa su `Medication` in R4; i lotti vecchi la cambiano alla prima
@@ -478,6 +636,31 @@ Una richiesta è un ordine con una o più righe, una per farmaco:
   transazione di ogni operazione protetta (vedi *Concorrenza*); creata al primo uso, il numero riparte dal più alto
   già assegnato. Non si importa e non si cancella in massa.
 |===
+
+[[fhir-modulo]]
+=== Cosa c'è nella richiesta (FHIR R4)
+
+Il modulo usa solo elementi standard R4: nessuna extension nuova. In ogni `SupplyRequest`:
+
+* `parameter` `strength` e `dose-form` (`valueCodeableConcept`) e `package-content` (`valueQuantity`): copia del
+  catalogo al momento della richiesta (il catalogo può cambiare, la richiesta no). Ci sono solo se il dato esiste.
+* Contenuta `centro` (`Organization`): `partOf` l'organizzazione del centro; `contact` per referente, sperimentatore
+  principale (`purpose` `principal-investigator`) e study nurse. Il titolo è `HumanName.prefix`, con `family` e `given`
+  copiati dal Practitioner e `text` = titolo e nome.
+* Contenuta `farmacia` (`Organization`): `name` = unità operativa. Contenuta `azienda` (`Organization`): azienda
+  ospedaliera, `partOf #centro`; `farmacia.partOf` punta `#azienda`. Il legame con `#centro` serve perché in R4 una
+  risorsa contenuta deve essere referenziata (vincolo `dom-3`): l'azienda sta nella catena farmacia, azienda, centro e
+  `#centro` resta collegato.
+* Contenuta `sede` (`Location`): `address.line[0]` = via, `line[1]` = civico; `address.text` ha solo via, civico, CAP,
+  città e provincia. La stringa con unità operativa, azienda, edificio e piano si compone in lettura.
+  `hoursOfOperation` ha una voce per fascia, con gli stessi giorni; `description` è il testo degli orari composto dal
+  servizio.
+* Contenute `edificio` e `piano` (`Location`, `physicalType` `bu` e `lvl` del CodeSystem
+  `http://terminology.hl7.org/CodeSystem/location-physical-type`): `sede.partOf` punta `#piano`, che punta
+  `#edificio`; senza piano punta direttamente `#edificio`.
+
+Il `dom-3` e il resto del modello sono stati controllati con `$validate`; resta il solo errore già noto della
+piattaforma sull'URL relativo di `group_ids`.
 
 Il record di un lotto spedito (`SupplyDelivery` con `partOf`) porta l'extension `drug-supply-lot` verso il lotto e
 l'identifier `http://irccs.pascale.it/fhir/drug-supply/lot/<studio>\|<NUMERO>` (maiuscolo, senza spazi): da qui
@@ -515,7 +698,7 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
 
 | `GET /fhir/ResearchStudy/{id}/drug-supply/requesters`
 | Persone selezionabili nel modulo e tra i destinatari degli avvisi: `Bundle` `searchset` di `Practitioner` essenziali
-  (id, nome, telefono, foto), attivi e del centro di chi chiama; 403 se lo studio non è visibile o manca la capability
+  (id, nome, titolo, telefono, foto, più l'`identifier` solo sulla persona collegata), attivi e del centro di chi chiama; 403 se lo studio non è visibile o manca la capability
 
 | `POST /fhir/ResearchStudy/{id}/drug-supply/orders`
 | Nuova richiesta (corpo: la bozza del modulo); risposta: il `Task` dell'ordine
@@ -524,7 +707,8 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
 | Passaggio `order`, `ship`, `receive`, `cancel` o `reopen` (corpo: i dati del passaggio e `version`, la versione letta)
 
 | `GET` / `POST /fhir/ResearchStudy/{id}/drug-supply/lots`
-| Ruolo dell'utente, farmaci dello studio e lotti con confezioni spedite e rimaste / nuovo lotto (coordinatore)
+| Ruolo dell'utente, farmaci dello studio e lotti con confezioni spedite e rimaste (al centro nessun lotto) / nuovo lotto
+  (coordinatore)
 
 | `PUT` / `DELETE /fhir/ResearchStudy/{id}/drug-supply/lots/{lotto}`
 | Modifica (il farmaco non cambia) / cancellazione di un lotto mai spedito (`?version=`); coordinatore
@@ -541,8 +725,14 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
 
 | `GET` / `PUT /fhir/ResearchStudy/{id}/drug-supply/settings`
 | Destinatari degli avvisi, prime richieste suggerite e distributori (il coordinatore riceve anche gli avvisi non
-  partiti e i gruppi dello sponsor; il centro non vede destinatari né contatti dei distributori) / salvataggio
-  (coordinatore, con `version`)
+  partiti e i gruppi dello sponsor; il centro non vede destinatari, contatti dei distributori né l'invio automatico) /
+  salvataggio (coordinatore, con `version`)
+
+| `PUT /fhir/ResearchStudy/{id}/drug-supply/orders/{ordine}`
+| Modifica della richiesta (gestore; vedi <<modifica>>)
+
+| `GET` / `POST /fhir/ResearchStudy/{id}/drug-supply/notices`
+| Richiedenti dello studio e ultimo invio automatico / invio manuale (gestore; vedi _Avvisi ai richiedenti_)
 |===
 
 [[limiti]]
@@ -581,10 +771,11 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
   lo sponsor non fa richieste per i propri studi.
 * *Ruolo*: ricezione solo dal centro richiedente; ordine, spedizione, annullo e riapertura solo dal coordinatore.
 * *Stato*: nessun salto di stato (stessa tabella dei passaggi della dashboard).
-* *Contenuto*: farmaco tra quelli dello studio e richiedibile, non ripetuto; quantità intere; richiedente, direttore e
-  responsabile della ricezione (e study nurse, se indicato) tra i Practitioner attivi *del centro di chi chiama*
-  (`group_ids` del Practitioner con il gruppo Keycloak dell'organizzazione del contesto attivo, altrimenti 422 sul
-  campo); dati della farmacia completi; all'ordine distributore dell'elenco dello studio (testo libero solo se l'elenco
+* *Contenuto*: farmaco tra quelli dello studio e richiedibile, non ripetuto; quantità intere; referente ricavato
+  dall'utente collegato; sperimentatore principale, direttore e responsabile della ricezione (e study nurse, se
+  indicato) tra i Practitioner attivi *del centro di chi chiama* (`group_ids` del Practitioner con il gruppo Keycloak
+  dell'organizzazione del contesto attivo, altrimenti 422 sul campo); dati della farmacia completi, CAP valido e orari
+  coerenti (422 `drugSupply.field.pharmacy*`, `receivingHours`, `stock`, `patients`, `title`); all'ordine distributore dell'elenco dello studio (testo libero solo se l'elenco
   è vuoto; id sconosciuto 422 `drugSupply.field.distributor`); spedizione con almeno un lotto
   completo (numero, scadenza, confezioni) per ogni riga. Nomi di persone, centro e farmaco li rilegge il servizio, non
   li prende dal corpo.
@@ -615,7 +806,7 @@ richieste per lo sponsor e tutte le letture di un gestore nominato passano dal s
   stessa istanza. Le letture per il numero, l'elenco del gestore e le confezioni spedite vanno a pagine, senza limite
   di una sola ricerca.
 * *Integrità*: un 409 di HAPI per una risorsa ancora referenziata torna come `drugSupply.referenced`, non come
-  conflitto di modifica.
+  conflitto di modifica. La stessa chiave protegge le righe con merce spedita (vedi <<modifica>>).
 * *Cronologia*: la `Provenance` la scrive il servizio, con nome e subject Keycloak dal token del chiamante.
 * *Audit trail*: ogni scrittura (richieste, passaggi, lotti, impostazioni, nomine) è un `AuditEvent` di tipo
   `transaction` a nome dell'utente. Anche i tentativi rifiutati (403: ruolo, capability, studio non visibile, scritture
@@ -728,9 +919,9 @@ la storia del lotto riporta il prelievo e nel _Tracciamento_ e nella ricerca lot
 (senza numero d'ordine, visibile solo al coordinatore). Nessuna email. In FHIR e' una `SupplyDelivery` completata
 senza ordine, legata al lotto, con `receiver` (chi ritira) e `Provenance` sul lotto.
 
-== Spedizione dalla casa farmaceutica
+== Spedizione dall'azienda farmaceutica
 
-In _Conferma richiesta_ il coordinatore sceglie _Chi spedisce_: lo sponsor (default) o la casa farmaceutica. La scelta
+In _Conferma richiesta_ il coordinatore sceglie _Chi spedisce_: lo sponsor (default) o l'azienda farmaceutica. La scelta
 e' nel `Task.input` di codice `supplier` (valore `company`; assente = sponsor) e si azzera alla riapertura.
 
 * _Spedisci_ chiede solo la data: la spedizione riporta le confezioni approvate, senza lotti.
@@ -742,9 +933,9 @@ e' nel `Task.input` di codice `supplier` (valore `company`; assente = sponsor) e
 
 === Chi fornisce il farmaco (subentro dello sponsor)
 
-Nella scheda _Distributori_ il coordinatore imposta il fornitore dello studio: casa farmaceutica oppure sponsor
+Nella scheda _Distributori_ il coordinatore imposta il fornitore dello studio: azienda farmaceutica oppure sponsor
 (subentro), con un giorno di decorrenza (vuoto = subito). L'impostazione preseleziona _Chi spedisce_ nelle nuove
-conferme di richiesta; fino al giorno di subentro si propone la casa farmaceutica. Il coordinatore puo' cambiare la
+conferme di richiesta; fino al giorno di subentro si propone l'azienda farmaceutica. Il coordinatore puo' cambiare la
 scelta richiesta per richiesta e le richieste gia' confermate non cambiano. Senza impostazione si propone lo sponsor.
 
 == Avvisi ai richiedenti e scadenza dei lotti
@@ -754,14 +945,37 @@ richieste per lo studio — referente, direttore e farmacia del centro — tutti
 (_Avviso_, _Ritiro_, _Scadenza_, _Info_, con il testo) e *Invio*.
 
 * *Manuale*: `POST ResearchStudy/{id}/drug-supply/notices`. Il servizio accetta solo indirizzi dei richiedenti dello
-  studio (nessun indirizzo a piacere), testo fino a 2000 caratteri, fino a 500 destinatari.
+  studio (nessun indirizzo a piacere), testo obbligatorio fino a 2000 caratteri, fino a 500 destinatari.
 * *Automatico*: nelle impostazioni dello studio (`alerts`) si scelgono oggetto, frequenza (giorni) e, per la
   _Scadenza_, il preavviso. Un job giornaliero (`irccs.drug-supply.alerts.cron`, default 07:00; spegnibile con
-  `irccs.drug-supply.alerts.enabled=false`) controlla gli studi con l'invio attivo: se e' dovuto, per la _Scadenza_
-  scrive l'elenco dei lotti attivi, con confezioni, che scadono entro il preavviso e lo invia ai destinatari configurati
-  dello studio (gestori del farmaco) piu' agli indirizzi scelti; per gli altri oggetti invia il testo salvato.
-  Ogni invio lascia una `Communication` (categoria `drug-supply-alert`), che serve anche a sapere quando e' stato
-  l'ultimo: salvare le impostazioni non va quindi in conflitto con il job.
+  `irccs.drug-supply.alerts.enabled=false`) controlla gli studi con l'invio attivo e, se è dovuto, invia. Per gli
+  oggetti diversi da _Scadenza_ manda il testo salvato agli indirizzi scelti.
+
+=== Avviso di scadenza: chi riceve cosa
+
+[cols="1,2,2"]
+|===
+| Destinatario | Invio manuale (_Invia ora_) | Invio automatico
+
+| Richiedente scelto (centro)
+| Testo del gestore, più i soli lotti spediti ai suoi centri
+| Testo salvato (o quello predefinito in italiano e inglese), più i soli lotti spediti ai suoi centri
+
+| Gestore del farmaco (destinatari degli _Avvisi email_ dello studio)
+| Riceve solo se è tra i destinatari scelti: testo ed elenco completo
+| Sempre: elenco completo dei lotti attivi in scadenza, con le confezioni
+|===
+
+* I lotti di un centro sono quelli *spediti a lui* (anche in viaggio, o di richieste annullate con la merce rimasta al
+  centro), in scadenza entro il preavviso (1-730 giorni, default 30) o scaduti da non più di 30 giorni, senza giacenze.
+  Per un lotto dell'elenco vale la scadenza attuale.
+* Chi non ha lotti in scadenza non riceve email (il manuale risponde con `sent` e `skipped`).
+* Nell'automatico, se persone o gruppi non si leggono l'invio si rimanda, *al massimo 3 giorni* oltre la data dovuta;
+  poi parte per chi è leggibile. Se non si leggono le spedizioni o l'ultimo invio non parte nulla. Nel manuale, se non
+  si può sapere se un destinatario scelto è valido, o non si leggono le spedizioni: 503 `drugSupply.notice.unreadable`.
+* La traccia (`Communication`, categoria `drug-supply-alert`) si scrive *prima* dell'invio automatico, in stato
+  `preparation`, poi diventa `completed` o `not-done` (si ritenta). Se non si scrive non si invia: meglio un avviso
+  perso in un giro che doppio. L'invio manuale non lascia traccia.
 
 == Calendario unico e giorni lavorativi
 
@@ -777,7 +991,12 @@ festivita' patronali locali.
 * Il blocco delle nuove richieste senza documento di ricezione firmato e' attivo solo se
   `DRUG_SUPPLY_RECEIPT_REQUIRED_FROM` e' valorizzata (vedi _Flusso della richiesta_): va impostata in staging e produzione.
 * Server (studio-clinico) e dashboard vanno rilasciati insieme: la dashboard usa le rotte `withdrawals`, `notices` e i
-  nuovi campi dell'azione (`supplier`, `companyLots`).
+  nuovi campi dell'azione (`supplier`, `companyLots`), e la bozza della richiesta ha cambiato forma (una bozza vecchia
+  riceve 422).
+* Per chiedere il farmaco ogni utente di un centro deve avere un `Practitioner` attivo, del centro, con `identifier` =
+  `sub` del suo utente. Prima di installare, controllare quali utenti dei centri non l'hanno.
+* La modifica della richiesta si accende con `DRUG_SUPPLY_ORDER_EDIT_ENABLED` e `VITE_APP_DRUG_ORDER_EDIT_ENABLED`,
+  insieme (vedi <<modifica>>).
 * Nessuna modifica a Keycloak, ai SearchParameter o a irccs-common.
 * Gli avvisi automatici sono spenti finche' un coordinatore non li attiva nelle impostazioni dello studio.
 * Se uno studio non ha gestori del farmaco con email, gli avvisi "al gestore" (ricezione, annullo, riapertura) non hanno
@@ -792,7 +1011,7 @@ Nel repository `irccs-automation-test` (Playwright, project `tests`):
 |===
 | `drug-supply-readonly.spec.ts` | Sola lettura (DS-01..DS-04).
 | `drug-supply.spec.ts` | Scrive dati: richiesta, numerazione, lotto, rinomina farmaco (DS-06..DS-09).
-| `drug-supply-flows.spec.ts` | Scrive dati, via API: flusso standard, casa farmaceutica, annullo/riapertura, prelievo interno,
+| `drug-supply-flows.spec.ts` | Scrive dati, via API: flusso standard, azienda farmaceutica, annullo/riapertura, prelievo interno,
 lotti, subentro, avvisi, accessi del centro, documento firmato (DS-10..DS-34).
 | `drug-supply-ui.spec.ts` | Scrive dati, schermate: schede del coordinatore, avvisi in tre passaggi, calendario, ricezione
 da centro con due lotti, caricamento del documento firmato e scarico dei PDF (DS-40..DS-44).

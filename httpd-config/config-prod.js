@@ -15,6 +15,9 @@ window.APP_CONFIG = {
     VITE_SCAN_SESSION_EXPIRES_IN: "3600",
     VITE_SCAN_SESSION_STATE: "scan-session",
     VITE_APP_CHATBOT_ENABLED: false,
+    // Richiesta farmaco: modifica da parte del coordinatore. Da accendere ("true") insieme a
+    // DRUG_SUPPLY_ORDER_EDIT_ENABLED=true nel .env del server: da sola il servizio la rifiuta.
+    VITE_APP_DRUG_ORDER_EDIT_ENABLED: "false",
     // Faro (log/errori frontend -> Loki via Alloy, vedi src/faro.ts).
     // Vuoto = Faro disabilitato. api-key e' visibile lato browser (pagina
     // pubblica): non e' un vero segreto, serve solo a filtrare traffico non
