@@ -137,11 +137,11 @@
   "external_lines": {
     "source_activity": "ActivityDefinition/34941",
     "careplan_titles": {
-      "dati basali": "Dati Basali",
-      "trattamenti locoregionali": "Trattamenti Locoregionali",
-      "farmaci e patologie concomitanti": "Farmaci E Patologie Concomitanti",
-      "follow up": "Follow Up",
-      "fine trattamento": "Fine Trattamento"
+      "dati basali": "Dati basali",
+      "trattamenti locoregionali": "Trattamenti locoregionali",
+      "farmaci e patologie concomitanti": "Farmaci e patologie concomitanti",
+      "follow up": "Follow up",
+      "fine trattamento": "Fine trattamento"
     },
     "targets": [
       {

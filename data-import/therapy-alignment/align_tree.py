@@ -33,6 +33,18 @@ def fill(tpl, t):
     return tpl.format(drug=t["drug"], line=t["line"])
 
 
+def sae_suffix(t, c):
+    """Suffisso del nome delle SAE (Trattamento e Follow-up).
+    Il braccio "immunoterapia controindicata" non e' uno studio J-LI: le sue SAE si chiamano "Linea N";
+    quelle del braccio indicata restano "JLIN" (revisione CRF J-LI, richiesta del team).
+    Il braccio si ricava da t["arm"] ("CTR"/"IND") o dal prefisso dell'etichetta ("CTR-...").
+    Personalizzabile in config con sae.title_suffix = {"CTR": "Linea {line}", "IND": "JLI{line}"}."""
+    arm = (t.get("arm") or t["label"].split("-")[0]).upper()
+    tpl = {"CTR": "Linea {line}", "IND": "JLI{line}"}
+    tpl.update(c.get("sae", {}).get("title_suffix", {}))
+    return tpl.get(arm, "JLI{line}").format(line=t["line"])
+
+
 def canon(r):
     """Risorsa senza meta e con le extension in ordine canonico: l'ordine delle extension non e' una differenza
     (l'import e copy_group_ids.py mettono i group_ids in posizioni diverse)."""
@@ -333,7 +345,8 @@ class Tree:
             self.note("SAE-SHARE", f"   {t['label']}: proprietario del SAE del gruppo {gname}, farmaci {drugs}")
         if shared_sae:
             t_sae = shared_sae
-        titles = {"sae": f"SAE TRATTAMENTO JLI{line}", "fol": f"SAE FOLLOWUP TRATTAMENTO JLI{line}",
+        suffix = sae_suffix(t, c)
+        titles = {"sae": f"SAE TRATTAMENTO {suffix}", "fol": f"SAE FOLLOWUP TRATTAMENTO {suffix}",
                   "cte": self.read(m_cte)["title"] if self.read(m_cte).get("title") else self.read(m_cte)["name"]}
         res = {}
         for role, tref, mref in (("sae", t_sae, m_sae), ("cte", t_cte, m_cte), ("fol", t_fol, m_fol)):

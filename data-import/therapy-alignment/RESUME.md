@@ -26,7 +26,7 @@
 ## Regole di allineamento (decise dall'utente)
 - Step condivisi con lo stesso id Questionnaire del master: Dati Basali, Trattamenti Locoregionali, Stadiazione, Farmaci/Patologie, Follow Up, e in Trattamento CTCAE + Fine Trattamento.
 - Per terapia: Somministrazione, SAE Follow-up, CTCAE SAE, Group Eleggibili. SAE Trattamento: condiviso per (tipo, linea), vedi sopra. (vecchio elenco: SAE, SAE Follow-up (precompila dal proprio SAE, valore = id nudo `<id>|all|autofill`), CTCAE SAE, Group Eleggibili. Quelli di Linea 3 sono clonati da Linea 2.
-- CarePlan tutti `active/plan`, titoli Title Case, estensioni sempre in forma lunga (URL assoluto). I vecchi Questionnaire sostituiti diventano `retired`. "Assunzione Farmaco" esce dal CarePlan Trattamento.
+- CarePlan tutti `active/plan`, titoli con la sola iniziale maiuscola ("Dati basali", "Trattamenti locoregionali", "Farmaci e patologie concomitanti", "Follow up", "Fine trattamento"; revisione CRF J-LI del 2026-11-11, studio 34726). SAE del braccio controindicata: "SAE TRATTAMENTO Linea N" / "SAE FOLLOWUP TRATTAMENTO Linea N" (`sae_suffix()` in align_tree.py); braccio indicata: "...JLIN". estensioni sempre in forma lunga (URL assoluto). I vecchi Questionnaire sostituiti diventano `retired`. "Assunzione Farmaco" esce dal CarePlan Trattamento.
 - "Fine Trattamento ..." (AD): eliminati (regola cambiata il 2026-10-10; Atezo+Beva e Treme+Durva non li hanno). Una nuova linea non deve averli.
 - Non toccare: linee esterne Indicata esistenti (32342/32474/32541), Diario, QuestionnaireResponse (non vengono ripuntate), Group Eleggibili/Non eleggibili, Somministrazione.
 
