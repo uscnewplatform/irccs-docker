@@ -26,20 +26,3 @@ window.APP_CONFIG = {
     VITE_API_FARO_COLLECTOR_API: "https://pj.istitutotumori.na.it/faro-collector/collect",
     VITE_API_FARO_API_KEY: "fe0ffe6e904e90b7e15d080ee2e1bf7df7a23dda4142ebff61462f90727692d2"
 };
-
-// Ritocchi grafici locali (non presenti nell'immagine del frontend).
-// Distanzia i pulsanti impilati nell'intestazione delle tabelle
-// (es. "Disegna un nuovo studio" / "Importa studio" in /patient-journey):
-// nel CSS dell'app il gap esiste solo sotto i 900px.
-(function () {
-    var css = ".custom-table-grup-button{gap:12px!important}"
-        // CRF: l'asterisco dei campi obbligatori resta attaccato all'ultima parola
-        // anche quando il titolo va a capo (prima finiva a destra del riquadro del testo).
-        // Usa :has(): nei browser che non lo supportano resta l'asterisco originale.
-        + "strong:has(+ [class*=\"_required_\"])::after{content:\"\\00a0*\";color:#e53e3e;font-weight:700}"
-        + "strong:has(+ [class*=\"_required_\"]) + [class*=\"_required_\"]{display:none}";
-    var s = document.createElement("style");
-    s.id = "irccs-local-overrides";
-    s.textContent = css;
-    (document.head || document.documentElement).appendChild(s);
-})();
