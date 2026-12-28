@@ -5,11 +5,8 @@ window.APP_CONFIG = {
     VITE_APP_ZAMMAD_POLL_INTERVAL_SECONDS: "120",
     VITE_APP_ZAMMAD_TICKET_ANNUNCE_STATE_ID: "7",
     VITE_APP_ZAMMAD_FALLBACK_GROUP_ID: "9",
-    // Scan-session (keycloak-scan-spi). VITE_SCAN_SESSION_SCANNER_USER_ID
-    // DEVE essere lo user-id (UUID) dell'utente service-account scanner
-    // creato nel realm Keycloak di QUESTO ambiente. Lasciarlo vuoto fa
-    // ricadere sul default di sviluppo -> errore "scannerUserId not found in realm".
-    VITE_SCAN_SESSION_SCANNER_USER_ID: "",
+    // Scan-session (QR dell'app pazienti): utente scanner e durata massima li decide Keycloak
+    // (SCAN_SESSION_* nel .env, vedi keycloak-scan-spi/README.md). Non rimettere qui lo user-id.
     VITE_SCAN_SESSION_CLIENT_ID: "irccs",
     VITE_SCAN_SESSION_REDIRECT_URI: "",
     VITE_SCAN_SESSION_EXPIRES_IN: "3600",

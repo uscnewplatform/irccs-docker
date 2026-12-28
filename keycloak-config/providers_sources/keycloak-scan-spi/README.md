@@ -51,16 +51,27 @@ cp target/keycloak-scan-spi-1.0.0.jar /opt/keycloak/providers/
 
 ## Keycloak configuration (one-time setup)
 
-### 1. Create the scanner service account user
+### 1. Create the scanner service user
 
-In the target realm, create a user (e.g. `scanner-service`) that will own all scan sessions.
-Copy its Keycloak user-id (UUID) — you'll need it when generating tokens.
+```bash
+KC_URL=... REALM=pascale ADMIN_USER=... ADMIN_PASS=... \
+  python3 irccs-docker/setup/10-keycloak/add-scan-session-user.py --dry-run   # then without --dry-run
+```
 
-> **Per-environment.** This UUID is **not portable across realms/environments** (dev,
-> preprod, prod each have a different one). The dashboard sends it as `scannerUserId`,
-> read from `VITE_SCAN_SESSION_SCANNER_USER_ID` (see [Frontend integration](#frontend-integration)).
-> If the value doesn't match a user in the target realm the endpoint returns
-> `{"error":"scannerUserId not found in realm"}` (see [Troubleshooting](#troubleshooting)).
+Idempotent. It creates `scanner-svc@pascale.invalid` with only the `irccs/scanner` client role, the technical group
+`/scanner-qr` (capability `internal:confirm:crf`, needed for the final diary submission) and the permission on
+`/api/patient-interview/v1/*`. The session ends up in the patient's hands: never give this user other roles, and never
+link `/scanner-qr` to studies, patients or centres. A user with administration roles is refused (`503`).
+
+The server picks user, client and maximum duration; the request cannot. Environment variables of the Keycloak container:
+
+| Variable | Default |
+|---|---|
+| `SCAN_SESSION_SCANNER_USERNAME` | `scanner-svc@pascale.invalid` |
+| `SCAN_SESSION_CLIENT_ID` | `irccs` |
+| `SCAN_SESSION_MAX_EXPIRES_SECONDS` | `3600` |
+| `SCAN_SESSION_PATIENT_URL` | `http://irccs-anagrafica-pazienti:8080/fhir/Patient` |
+| `SCAN_SESSION_STUDY_URL` | `http://irccs-studio-clinico:8080/fhir/ResearchStudy` |
 
 ### 2. Create the `scanner-client` OIDC client
 
@@ -92,29 +103,16 @@ This ensures the bearer JWT contains **only** `{ patientId, studyId, sub, iss, e
 
 ## Usage
 
-### Step 1 — Generate a scan action token (from your coordinator service)
+### Step 1 — Generate a scan action token
+
+The caller sends their own login token and active context. They must be able to read both the patient and the study.
 
 ```bash
-# First, get a service-account token for the coordinator
-COORDINATOR_TOKEN=$(curl -s -X POST \
-  "https://keycloak/realms/myrealm/protocol/openid-connect/token" \
-  -d "client_id=coordinator-client" \
-  -d "client_secret=YOUR_SECRET" \
-  -d "grant_type=client_credentials" \
-  | jq -r .access_token)
-
-# Generate the scan action token
-curl -s -X POST \
-  "https://keycloak/realms/myrealm/scan-session/generate" \
-  -H "Authorization: Bearer $COORDINATOR_TOKEN" \
+curl -s -X POST "https://keycloak/realms/myrealm/scan-session/generate" \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "X-Context-Token: $CONTEXT_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{
-    "patientId":     "PAT-001",
-    "studyId":       "1.2.840.10008.5.1.4.1.1.4.20240101",
-    "scannerUserId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-    "expiresIn":     3600,
-    "clientId":      "scanner-client"
-  }'
+  -d '{"patientId": "PAT-001", "studyId": "STUDY-001", "expiresIn": 3600}'
 ```
 
 Response:
@@ -175,32 +173,26 @@ fallback hardcoded dev defaults in `src/fhir/config.ts`):
 
 | Body field      | Config key                          | Note |
 |-----------------|-------------------------------------|------|
-| `scannerUserId` | `VITE_SCAN_SESSION_SCANNER_USER_ID` | **Must** be the scanner user UUID of *this* environment's realm (step 1). |
-| `clientId`      | `VITE_SCAN_SESSION_CLIENT_ID`       | OIDC client (default `irccs`). |
+| `scannerUserId` | `VITE_SCAN_SESSION_SCANNER_USER_ID` | Ignored by the server. Still sent only for environments with the old jar; do not set it. |
+| `clientId`      | `VITE_SCAN_SESSION_CLIENT_ID`       | Ignored by the server (see step 1). |
 | `redirectUri`   | `VITE_SCAN_SESSION_REDIRECT_URI`    | Viewer callback URL. |
-| `expiresIn`     | `VITE_SCAN_SESSION_EXPIRES_IN`      | Token TTL seconds (default 3600). |
+| `expiresIn`     | `VITE_SCAN_SESSION_EXPIRES_IN`      | Token TTL seconds, capped by `SCAN_SESSION_MAX_EXPIRES_SECONDS`. |
 | `state`         | `VITE_SCAN_SESSION_STATE`           | Default `scan-session`. |
 
 **Per environment** set these in the deployed `config.js`:
 - prod: `irccs-docker/httpd-config/config-prod.js`
 - local: `pascale-local/httpd-config/config-local.js`
 
-An empty `VITE_SCAN_SESSION_SCANNER_USER_ID` falls back to the dev default UUID,
-which will not exist in a prod realm.
-
 ---
 
 ## Troubleshooting
 
-**`{"error":"scannerUserId not found in realm"}`** when opening a patient page.
-
-The `scannerUserId` sent by the dashboard has no matching user in the target realm.
-Cause: `VITE_SCAN_SESSION_SCANNER_USER_ID` is unset (→ dev default UUID) or stale.
-
-Fix:
-1. In the target realm, find the scanner service-account user (step 1) and copy its UUID.
-2. Set `VITE_SCAN_SESSION_SCANNER_USER_ID` to that UUID in the environment's `config.js`.
-3. Reload the dashboard (no rebuild needed — runtime config).
+| Status | Meaning |
+|---|---|
+| `401` | No valid login token in `Authorization` |
+| `403` | Caller cannot read the patient or the study in the active context, or is itself a patient session |
+| `503` `Scan session is not configured` | Scanner user missing, disabled or with administration roles: run the script of step 1 |
+| `503` (other) | Patient registry or clinical study service unreachable from Keycloak |
 
 ---
 
@@ -218,5 +210,6 @@ Concurrent scans for the same patient on different workstations work without int
 - The action token URL is single-use (Keycloak invalidates it after first redemption).
 - Set `expiresIn` to the minimum useful window (e.g. 300s if the viewer opens immediately).
 - The scanner-client should have no roles, no profile/email scopes — bearer tokens are claim-minimal by design.
-- The generate endpoint should be protected: only your coordinator service (authenticated via client credentials) should call it. Add a realm role `scan-generator` and enforce it in the handler if needed.
+- The generate endpoint requires a logged-in user with access to the patient and the study.
+- Tokens issued for any user other than the current scanner user are refused when opened.
 - All tokens are RS256-signed by Keycloak's realm key. Rotation is handled by Keycloak automatically.

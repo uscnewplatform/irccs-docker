@@ -88,7 +88,7 @@ if selected 10; then
   need ADMIN_PASS
   note "Gli script sono idempotenti: creano solo ciò che manca. Dopo l'installazione assegna i ruoli ai gruppi (UI) e rifai il login."
   if confirm; then
-    for s in add-audit-trail-role.py add-documentreference-authz.py add-ticket-gate-roles.py add-regulatory-roles.py add-zammad-authz.py add-drug-supply-authz.py; do run python3 "setup/10-keycloak/$s"; done
+    for s in add-audit-trail-role.py add-documentreference-authz.py add-ticket-gate-roles.py add-scan-session-user.py add-regulatory-roles.py add-zammad-authz.py add-drug-supply-authz.py; do run python3 "setup/10-keycloak/$s"; done
     run bash setup/10-keycloak/add-farmacovigilanza-role.sh
     run python3 setup/10-keycloak/sync-fhir-authz.py     # ultimo: copre i tipi FHIR instradati dal proxy e ancora senza autorizzazione
   fi

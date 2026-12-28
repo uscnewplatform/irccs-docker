@@ -711,6 +711,15 @@
         "attributes": {}
       },
       {
+        "id": "3d0b6a52-6f0b-4c0e-9c55-7a1d1b9e2f47",
+        "name": "internal:confirm:crf",
+        "description": "Puo' confermare una CRF",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
+        "attributes": {}
+      },
+      {
         "id": "474347fa-b051-4f2a-a9f6-5d00163ba428",
         "name": "internal:regulatory:read",
         "description": "Flusso regolatorio: consultare percorsi, documenti e registro (il referente di centro vede solo il proprio centro)",
@@ -3081,6 +3090,17 @@
       }
     },
     {
+      "name": "scanner-qr",
+      "path": "/scanner-qr",
+      "subGroups": [],
+      "attributes": {},
+      "realmRoles": [
+        "internal:confirm:crf"
+      ],
+      "clientRoles": {},
+      "id": "c1f7a0de-5b1e-4f0c-8a56-2f0d3c9b7e61"
+    },
+    {
       "name": "auditor",
       "path": "/auditor",
       "subGroups": [],
@@ -3227,17 +3247,12 @@
       "credentials": [],
       "disableableCredentialTypes": [],
       "requiredActions": [],
-      "realmRoles": [
-        "default-roles-pascale"
-      ],
+      "realmRoles" : [],
       "clientRoles": {
-        "irccs": [
-          "uma_protection",
-          "scanner"
-        ]
+        "irccs": ["scanner"]
       },
       "notBefore": 0,
-      "groups": []
+      "groups": ["/scanner-qr"]
     }
   ],
   "scopeMappings": [
@@ -6998,6 +7013,25 @@
             "icon_uri": ""
           },
           {
+            "name": "Patient Interview Resource",
+            "type": "PatientInterview",
+            "ownerManagedAccess": false,
+            "displayName": "Patient Interview Resource",
+            "attributes": {},
+            "uris": [
+              "/api/patient-interview/v1/*"
+            ],
+            "scopes": [
+              {
+                "name": "GET"
+              },
+              {
+                "name": "POST"
+              }
+            ],
+            "icon_uri": ""
+          },
+          {
             "name": "Totp Resource",
             "type": "QuestionnaireResponse",
             "ownerManagedAccess": false,
@@ -7348,6 +7382,17 @@
             "config": {
               "roles": "[{\"id\":\"questionnaireresponse:create\",\"required\":false}]",
               "fetchRoles": "true"
+            }
+          },
+          {
+            "name": "Scanner Role Policy",
+            "description": "Utente di servizio del QR dell'app pazienti",
+            "type": "role",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "fetchRoles": "true",
+              "roles": "[{\"id\":\"irccs/scanner\",\"required\":false}]"
             }
           },
           {
@@ -13588,8 +13633,20 @@
             }
           },
           {
+            "name": "Patient Interview Permission",
+            "description": "Diario e cicli della PWA: prima cadevano su Admin Resource (solo superadmin).",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "AFFIRMATIVE",
+            "config": {
+              "resources": "[\"Patient Interview Resource\"]",
+              "scopes": "[\"GET\",\"POST\"]",
+              "applyPolicies": "[\"Scanner Role Policy\",\"Admin Group Policy\",\"Admin Role Policy\"]"
+            }
+          },
+          {
             "name": "Totp Permission",
-            "description": "OTP e firma SAE: stesso ruolo di questionnaireresponse:create/update (chi compila o aggiorna una QuestionnaireResponse puo' firmarla). Il token dell'utente e' inoltrato da studio-clinico a notification. Prima /totp/* cadeva su Admin Resource (solo superadmin).",
+            "description": "OTP e firma SAE: stesso ruolo di questionnaireresponse:create/update (chi compila o aggiorna una QuestionnaireResponse puo' firmarla). Token inoltrato da studio-clinico a notification. Prima /totp/* cadeva su Admin Resource (solo superadmin).",
             "type": "scope",
             "logic": "POSITIVE",
             "decisionStrategy": "AFFIRMATIVE",
