@@ -76,11 +76,22 @@ def main():
     base = "/admin/realms/" + REALM
     for name, description in ROLES:
         path = "%s/roles/%s" % (base, urllib.parse.quote(name, safe=""))
-        if call("GET", path, tok, allow_404=True):
-            print("= ruolo %s gia' presente, salto" % name)
+        # il form dei gruppi della dashboard riconosce un ruolo dalla categoria: senza, la casella appare spenta anche
+        # se il gruppo ha il ruolo
+        category = "menu" if name.startswith("internal:ui:") else "visibility"
+        role = call("GET", path, tok, allow_404=True)
+        if role:
+            if (role.get("attributes") or {}).get("category") == [category]:
+                print("= ruolo %s gia' presente, salto" % name)
+                continue
+            if not DRY:
+                role["attributes"] = {**(role.get("attributes") or {}), "category": [category]}
+                call("PUT", path, tok, body=role)
+            print("~ ruolo %s: categoria %s%s" % (name, category, " (dry-run)" if DRY else ""))
             continue
         if not DRY:
-            call("POST", base + "/roles", tok, body={"name": name, "description": description})
+            call("POST", base + "/roles", tok, body={"name": name, "description": description,
+                                                     "attributes": {"category": [category]}})
         print("+ ruolo %s%s" % (name, " (dry-run)" if DRY else ""))
     print("Fatto." if not DRY else "Dry-run completato, nulla scritto.")
 

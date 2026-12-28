@@ -717,7 +717,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
-        "attributes": {}
+        "attributes": {"category": ["visibility"]}
       },
       {
         "id": "f3c89e74-5914-4491-8a9e-901d3ac5560e",
@@ -726,7 +726,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
-        "attributes": {}
+        "attributes": {"category": ["visibility"]}
       },
       {
         "id": "b62384e0-b8b0-497b-b064-fee5ed27013c",
@@ -735,7 +735,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
-        "attributes": {}
+        "attributes": {"category": ["visibility"]}
       },
       {
         "id": "7a5263a6-8f1d-48d6-bbdc-e1ea8ed335f8",
@@ -744,7 +744,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
-        "attributes": {}
+        "attributes": {"category": ["visibility"]}
       },
       {
         "id": "05a12681-7220-4514-9eed-2329be394cdf",
@@ -753,7 +753,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
-        "attributes": {}
+        "attributes": {"category": ["visibility"]}
       },
       {
         "id": "ae630de2-6823-4d59-b1f8-ecfbb3fb9bd2",
@@ -762,7 +762,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
-        "attributes": {}
+        "attributes": {"category": ["menu"]}
       },
       {
         "id": "19503d03-a232-4bf1-82a8-dd67d01fde7a",
@@ -771,7 +771,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "4de2b036-c305-4489-a5d4-67b406fa8880",
-        "attributes": {}
+        "attributes": {"category": ["menu"]}
       },
       {
         "id": "64c2ea03-3179-4e1e-9c2d-cb909cf2a944",
