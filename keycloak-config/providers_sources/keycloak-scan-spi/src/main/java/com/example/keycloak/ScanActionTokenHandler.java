@@ -101,6 +101,16 @@ public class ScanActionTokenHandler
                       .createErrorPage(Response.Status.BAD_REQUEST);
         }
 
+        // Il token vale solo per l'utente scanner attuale: scarta anche i QR emessi prima per altri utenti.
+        UserModel scanner = ScannerUser.resolve(session, realm, ScanSessionConfig.fromEnv());
+        if (scanner == null || !scanner.getId().equals(user.getId())) {
+            LOG.warnf("Scan token rifiutato: userId=%s non e' l'utente scanner", token.getUserId());
+            return ctx.getSession()
+                      .getProvider(org.keycloak.forms.login.LoginFormsProvider.class)
+                      .setError("Scan session not valid")
+                      .createErrorPage(Response.Status.FORBIDDEN);
+        }
+
         // ── 2. Stamp scan metadata onto the auth/user session ─────────────
         //    The Protocol Mapper (ScanClaimsMapper) reads these notes when
         //    Keycloak mints the bearer JWT for the viewer app.
