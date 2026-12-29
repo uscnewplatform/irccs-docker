@@ -208,7 +208,7 @@ services:
     profiles: ["fascicoli"]
     mem_limit: ${MEM_LIMIT_FASCICOLI_RENDERER:-2g}
     environment:
-      GATEWAY_URL: http://irccs-httpd
+      GATEWAY_URL: https://pj.istitutotumori.na.it
       ANALYTICS_URL: http://irccs-analytics:8080
     networks:
       - irccs
