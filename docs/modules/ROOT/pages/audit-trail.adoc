@@ -136,7 +136,114 @@ NOTE: `microservice-config-{tac,notification,webpush}` devono avere
 da quei servizi (es. audit del download DICOM in `tac`) finiscono sullo store *clinico*
 invece che su quello isolato.
 
+[#modalita-audit]
+== Modalità di audit: spento, diretto, modulo
+
+Ogni microservizio lavora in una di tre modalità.
+
+[cols="1,3,2"]
+|===
+|Modalità |Cosa fa |Come si ottiene
+
+|`off` (modulo assente)
+|Nessun `AuditEvent`, nessun invio, nessun collegamento allo store di audit. Resta la riga di log `AUDIT`.
+|`org.quarkus.irccs.audit.enabled=false` (senza `AUDIT_SERVICE_URL`)
+
+|`direct` (diretto)
+|Il microservizio scrive l'`AuditEvent` sullo store di audit isolato. È il funzionamento descritto in questa pagina.
+|Nessuna variabile: è il default
+
+|`service` (modulo)
+|Il microservizio manda un messaggio al modulo di audit (`irccs-microservice-audit`, a pagamento), che lo mette in
+coda e scrive l'`AuditEvent` FHIR R4 sullo stesso store.
+|`AUDIT_SERVICE_URL` con l'indirizzo del modulo e `AUDIT_TRAIL_ENABLED=true`
+|===
+
+*Senza nessuna variabile la modalità è `direct`: la produzione non cambia.*
+
+* `AUDIT_SERVICE_URL` è fornito solo dal compose del modulo. Se è valorizzato e `AUDIT_TRAIL_ENABLED` non è `true`,
+  il microservizio non parte.
+* `AUDIT_TRAIL_ENABLED` da sola, senza `AUDIT_SERVICE_URL`, ha effetto solo se la configurazione del microservizio la
+  collega a `org.quarkus.irccs.audit.enabled`. In `pascale-local` è così (assente = spento); le configurazioni di
+  `irccs-docker` non la collegano, quindi per spegnere si usa la proprietà.
+* La proprietà `org.quarkus.irccs.audit.mode` (`off` | `direct` | `service`) forza la modalità. Un valore non valido,
+  o `service` senza indirizzo, ferma l'avvio.
+* In `service` restano obbligatori `org.quarkus.irccs.audit-fhir-server` (ricerca e poller Keycloak leggono ancora lo
+  store), `keycloak-client_id` e `keycloak-client_secret`.
+* *Cambiare modalità richiede il riavvio dei microservizi* (se cambia una variabile d'ambiente, i container vanno
+  ricreati con `docker compose up -d`). Vanno cambiati tutti insieme: un microservizio non aggiornato continua con la
+  modalità precedente. Le immagini devono contenere la versione di `irccs-common` con le tre modalità.
+* Il modulo scrive gli eventi accettati solo mentre è acceso: prima di spegnerlo controllare che la sua coda sia vuota.
+
+=== Modalità spento
+
+* Restano la riga di log `AUDIT` (Loki) e la storia delle versioni di HAPI (`_history`) sui dati clinici.
+* *Non resta uno storico consultabile dell'audit* per le operazioni fatte a modulo spento: niente accessi in lettura e
+  niente `AuditEvent`. La consultazione dalla dashboard risponde 503 "Audit trail non attivo" (nei log:
+  `modulo audit assente`).
+* Le operazioni che richiedono l'audit non si bloccano: proseguono e lasciano il marker `AUDIT-REQUIRED-SKIPPED`.
+* Il poller degli eventi Keycloak non parte.
+
+[IMPORTANT]
+.Nota regolatoria
+====
+Spegnere l'audit crea dei buchi nell'audit trail: le risorse critiche create in quel periodo risultano *orfane* al
+controllo di copertura (`verify_audit_coverage.py`). La modalità è una scelta di installazione, fatta per ogni cliente:
+*non è un interruttore da usare a piacere*. Ogni cambio va autorizzato e documentato (chi, quando, perché), come
+richiesto da GCP e 21 CFR Part 11.
+====
+
+=== Modalità modulo: cosa succede agli eventi
+
+*Eventi critici* (scritture riuscite sui tipi critici e operazioni che richiedono l'audit): invio in attesa della
+conferma del modulo. Senza conferma l'operazione fallisce; per le creazioni la risorsa appena creata viene rimossa
+(compensazione). Per modifiche e cancellazioni il dato è già cambiato, ma l'errore arriva al chiamante.
+
+*Eventi non critici* (tutto il resto): l'operazione non aspetta l'audit. Se il modulo è fermo l'operazione prosegue,
+l'evento si perde, resta la riga `AUDIT` in Loki. È una scelta accettata: non c'è recupero dai log.
+
+*Coda piena* (1000 eventi, 4 thread di invio):
+
+* con il modulo funzionante, l'invio passa al thread della richiesta, al massimo *8* invii insieme;
+* si aspetta un posto al massimo *5 secondi*, poi l'evento è scartato con motivo `modulo-saturo`;
+* le richieste quindi rallentano. Coda e interruttore sono unici per microservizio: il caricamento di molti dati di uno
+  studio può rallentare gli altri studi.
+
+Dopo 5 errori di fila l'invio si ferma per 30 secondi (interruttore aperto), poi si fa una prova. Un evento critico in
+quel periodo fallisce subito. I parametri sono in xref:librerie-comuni:ROOT:i3-client.adoc[i3-client].
+
+*Memoria del modulo:* 1 GB per container, heap al 60% (`-XX:MaxRAMPercentage=60`). Con 512 MB il modulo viene chiuso
+dal sistema mentre svuota una coda grande.
+
+=== Marker da cercare nei log
+
+Gli allarmi Grafana su questi marker *non ci sono ancora*: arrivano con la Tappa 4. Fino ad allora vanno cercati nei
+log (Loki).
+
+[cols="2,3"]
+|===
+|Marker |Significato
+
+|`AUDIT-SENDER-FAILED` |invio non riuscito (rete, timeout, errore del modulo, token, accesso negato)
+|`AUDIT-SENDER-REJECTED` |il modulo rifiuta il messaggio; oltre i primi 5 al minuto è raggruppato (`count=N`)
+|`AUDIT-SENDER-DROPPED` |eventi scartati, `count=N motivo=...`: va sommato `count`, non contate le righe. Motivi:
+`circuito-aperto`, `modulo-saturo`, `interrotto`, `mittente-chiuso`, `chiusura` (coda non svuotata allo spegnimento),
+oppure il nome di un errore
+|`AUDIT-SENDER-SATURATED` |coda piena, invio nel thread della richiesta
+|`AUDIT-SENDER-CIRCUIT-OPEN` |interruttore aperto: modulo non raggiungibile (`-CLOSED` quando torna)
+|`AUDIT-REQUIRED-SKIPPED` |operazione che richiede l'audit eseguita a modulo spento
+|`AUDIT-MESSAGE-BUILD-FAILED` |messaggio per il modulo non costruito
+|`AUDIT-KEYCLOAK-QUARANTINE` |evento Keycloak rifiutato in modo definitivo dal modulo
+|`AUDIT-KEYCLOAK-SEND-FAILED` |invio di un evento Keycloak non confermato
+|`AUDIT-KEYCLOAK-READ-INCOMPLETE` |lettura degli eventi Keycloak incompleta, si ritenta
+|`AUDIT-OUTBOX-DB-UNREACHABLE` |il modulo non raggiunge il database della sua coda
+|`AUDIT-OUTBOX-DB-RECOVERED` |il database della coda è di nuovo raggiungibile
+|===
+
 == Semantica di fallimento dell'audit
+
+Vale in modalità `direct` e `service`; a modulo spento nessuna operazione viene bloccata (vedi
+<<modalita-audit>>). In `service` "scrittura sullo store" significa conferma di ricezione del modulo.
 
 Cosa succede se lo store di audit è indisponibile mentre un microservizio sta scrivendo
 un dato clinico. La regola dipende dalla *categoria* dell'evento.
@@ -330,6 +437,9 @@ con l'hash memorizzato su ogni `AuditEvent`.
 Rileva: manomissione del contenuto (chi/cosa/quando/quale risorsa), cancellazioni e
 buchi di sequenza, fork della catena, inserimenti illeciti.
 
+All'avvio il controllo aspetta che lo store di audit (`irccs-hapi-audit`) risponda, al massimo
+`AUDIT_INTEGRITY_STARTUP_WAIT` secondi (default 600), poi procede comunque.
+
 Cadenza (`setup/ops/audit_integrity_loop.sh`):
 
 * **incrementale** ogni `AUDIT_INTEGRITY_INTERVAL` s (default 900) -- solo gli eventi
@@ -337,6 +447,8 @@ Cadenza (`setup/ops/audit_integrity_loop.sh`):
 * **full** ogni `AUDIT_INTEGRITY_FULL_EVERY` cicli (default 96 ≈ 24h) -- ri-verifica
   l'intero storico, così una manomissione di un evento già checkpointato è rilevata
   entro 24h. In full i fork storici (attesi ai riavvii dello stack) sono solo `[INFO]`.
+* se una verifica full non viene eseguita (per esempio store non raggiungibile all'avvio), viene *ritentata al ciclo
+  successivo*, non dopo 24 ore. Una full che trova anomalie conta come eseguita.
 
 Output su stdout/stderr del container → Alloy → Loki: marker `AUDIT-INTEGRITY-OK`,
 `AUDIT-INTEGRITY-FORK`, `AUDIT-INTEGRITY-VIOLATION`, `AUDIT-INTEGRITY-ERROR`,
@@ -470,7 +582,7 @@ parametri per area.
 |===
 |Proprietà |Default |Effetto
 
-|`org.quarkus.irccs.audit.enabled` |`true` |Kill switch globale: se `false` nessun AuditEvent FHIR viene scritto (né scritture né letture né fallimenti).
+|`org.quarkus.irccs.audit.enabled` |`true` |Kill switch globale: se `false` (senza `AUDIT_SERVICE_URL`) la modalità è `off`, nessun AuditEvent FHIR viene scritto (né scritture né letture né fallimenti). Vedi <<modalita-audit>>.
 |`org.quarkus.irccs.audit.read-enabled` |`true` |Se `false` non traccia le sole consultazioni (read/search/history). Scritture e fallimenti restano tracciati.
 |`org.quarkus.irccs.audit.sensitive-resource-types` |_(elenco interno)_ |CSV che **rimpiazza** l'elenco dei resourceType per cui le letture sono auditate.
 |`org.quarkus.irccs.audit.sensitive-resource-types.extra` |_(vuoto)_ |CSV che **aggiunge** tipi all'elenco di default senza riscriverlo tutto.
