@@ -8,7 +8,11 @@
 #   controlla solo gli AuditEvent nuovi dall'ultimo checkpoint;
 # - verifica FULL ogni AUDIT_INTEGRITY_FULL_EVERY cicli (default 96 = ~24h con
 #   intervallo 900s): ri-verifica l'intero storico, così una manomissione di un
-#   evento già "checkpointato" viene comunque rilevata entro 24h.
+#   evento già "checkpointato" viene comunque rilevata entro 24h. Se la full non
+#   viene eseguita (codice diverso da 0 e 1: store irraggiungibile, errore) si
+#   ritenta al ciclo successivo; 1 = anomalie trovate, è un esito valido.
+# - all'avvio attende che lo store di audit risponda, al massimo
+#   AUDIT_INTEGRITY_STARTUP_WAIT secondi (default 600), poi procede comunque.
 #
 # L'output (AUDIT-INTEGRITY-OK / -FORK / -VIOLATION / -ERROR) va su stdout/stderr
 # del container -> Alloy -> Loki -> regole Grafana `irccs-audit-integrity-*`.
@@ -33,6 +37,7 @@ FULL_EVERY="${AUDIT_INTEGRITY_FULL_EVERY:-96}"
 EXTRA_ARGS="${AUDIT_INTEGRITY_EXTRA_ARGS:-}"
 COVERAGE_GRACE_SECONDS="${AUDIT_COVERAGE_GRACE_SECONDS:-300}"
 COVERAGE_EXTRA_ARGS="${AUDIT_COVERAGE_EXTRA_ARGS:-}"
+STARTUP_WAIT="${AUDIT_INTEGRITY_STARTUP_WAIT:-600}"
 
 CHECKPOINT="${STATE_DIR}/audit_integrity_checkpoint.json"
 REPORT="${STATE_DIR}/audit-integrity-last-report.json"
@@ -44,18 +49,37 @@ COVERAGE_PROM="${STATE_DIR}/audit_coverage.prom"
 
 mkdir -p "${STATE_DIR}"
 cycle=0
+full_due=0
 
 echo "audit_integrity_loop: avvio (fhir=${AUDIT_FHIR} clinical=${CLINICAL_FHIR} interval=${INTERVAL}s full_every=${FULL_EVERY} coverage_grace=${COVERAGE_GRACE_SECONDS}s)"
+
+store_ready() {
+    python3 -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=10).read()' \
+        "${AUDIT_FHIR}/metadata" >/dev/null 2>&1
+}
+
+deadline=$(($(date +%s) + STARTUP_WAIT))
+while [ "${STARTUP_WAIT}" -gt 0 ] && ! store_ready; do
+    if [ "$(date +%s)" -ge "${deadline}" ]; then
+        echo "audit_integrity_loop: lo store di audit non risponde dopo ${STARTUP_WAIT}s, procedo comunque"
+        break
+    fi
+    sleep 10
+done
 
 while true; do
     # incrementale: --strict, un fork nel delta di eventi nuovi = anomalia reale.
     # full (~ogni 24h): lenient, i fork storici ai riavvii dello stack sono attesi.
     if [ "$((cycle % FULL_EVERY))" -eq 0 ]; then
+        full_due=1
+    fi
+    if [ "${full_due}" -eq 1 ]; then
         mode="--full"
     else
         mode="--incremental --strict"
     fi
 
+    rc=0
     # shellcheck disable=SC2086
     python3 "${SCRIPT}" \
         --audit-fhir "${AUDIT_FHIR}" \
@@ -65,7 +89,17 @@ while true; do
         --prometheus-textfile "${PROM}" \
         --quiet \
         ${EXTRA_ARGS} \
-        || echo "audit_integrity_loop: verifica ${mode} uscita con codice $? (dettaglio sopra)"
+        || rc=$?
+    if [ "${rc}" -ne 0 ]; then
+        echo "audit_integrity_loop: verifica ${mode} uscita con codice ${rc} (dettaglio sopra)"
+    fi
+    if [ "${full_due}" -eq 1 ]; then
+        if [ "${rc}" -le 1 ]; then
+            full_due=0
+        else
+            echo "audit_integrity_loop: verifica --full non eseguita, ritento al prossimo ciclo"
+        fi
+    fi
 
     # shellcheck disable=SC2086
     python3 "${COVERAGE_SCRIPT}" \

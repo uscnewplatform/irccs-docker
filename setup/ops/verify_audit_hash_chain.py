@@ -25,7 +25,7 @@ Supporta:
 Exit codes:
   0 = Integrità verificata con successo (nessuna anomalia)
   1 = Violazione di integrità rilevata (manomissione, rottura catena, hash mismatch)
-  2 = Errore di connessione / parametri / sistema
+  2 = Errore di connessione / parametri / sistema (anche errori imprevisti: la verifica NON e' stata eseguita)
 """
 import argparse
 import hashlib
@@ -284,6 +284,26 @@ def count_auditevents(base_url: str, token: Optional[str]) -> Optional[int]:
         return None
 
 
+def newest_leaf(events: List[Dict]) -> Optional[Dict]:
+    """Coda della catena: fra gli eventi verificati senza successori verificati, quello registrato per ultimo.
+
+    Un successore manomesso non conta: l'incrementale riparte da prima di lui e continua a segnalarlo.
+
+    Non va usato l'ultimo della visita in ampiezza: con piu' radici (anello mancante) e' il ramo piu' profondo,
+    che puo' essere un ramo morto da cui l'incrementale non avanza piu'.
+    """
+    def recorded(ev: Dict) -> datetime:
+        try:
+            t = datetime.fromisoformat(str(ev.get("recorded", "")).replace("Z", "+00:00"))
+        except ValueError:
+            return datetime.min.replace(tzinfo=timezone.utc)
+        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+    followed = {extract_chain_extensions(ev)[0] for ev in events}
+    leaves = [ev for ev in events if extract_chain_extensions(ev)[1] not in followed]
+    return max(leaves or events, key=recorded, default=None)
+
+
 def save_checkpoint(path: str, last_event_id: str, last_hash: str, total_verified: int,
                     last_recorded: Optional[str] = None, unhashed_baseline: Optional[int] = None,
                     total_present: Optional[int] = None):
@@ -456,6 +476,7 @@ def main():
     last_valid_hash = start_hash
     last_event_id = checkpoint.get("last_event_id") if checkpoint else None
     last_recorded = checkpoint.get("last_recorded", "") if checkpoint else ""
+    valid_events: List[Dict] = []
 
     # 1. Verifica crittografica di tutti gli eventi ordinati topologicamente
     for ev in ordered_events:
@@ -476,12 +497,15 @@ def main():
             print(f"\n[TAMPER-VIOLATION] ❌ {err}", file=sys.stderr)
         else:
             verified_count += 1
-            last_event_id = eid
-            last_valid_hash = h
-            if rec and rec != "?":
-                last_recorded = rec
+            valid_events.append(ev)
             if not args.quiet and verified_count % 100 == 0:
                 print(f"  ... {verified_count} AuditEvent verificati OK")
+
+    tail = newest_leaf(valid_events)
+    if tail:
+        last_event_id = tail.get("id", "?")
+        last_valid_hash = extract_chain_extensions(tail)[1]
+        last_recorded = tail.get("recorded") or last_recorded
 
     # 2. Segnala eventuali orfani disconnessi (solo in scansione full/standard)
     for o in orphans:
@@ -607,13 +631,22 @@ def main():
     # else: is_all_ok=False per sola regressione conteggio/unhashed -> il marker
     # dedicato e' gia' stato stampato sopra; l'exit code resta 1.
 
-    # Aggiorna checkpoint se ci sono stati nuovi eventi verificati con successo
-    if is_all_ok and last_event_id and last_valid_hash and (args.incremental or args.full):
+    # Aggiorna checkpoint. La full ricontrolla tutto a ogni giro, quindi la posizione avanza anche con anomalie
+    # (che restano segnalate): altrimenti un'anomalia permanente, es. un anello mancante, lascia l'incrementale
+    # fermo per sempre. L'incrementale avanza invece solo se tutto e' integro.
+    if (is_all_ok or args.full) and last_event_id and last_valid_hash and (args.incremental or args.full):
         prev_total = (checkpoint.get("total_verified", 0) if checkpoint else 0)
+        present = total_present if total_present is not None else prev_present
+        baseline = unhashed_count
+        if not is_all_ok:
+            # con anomalie le soglie di riferimento non vanno abbassate/alzate: conteggio mai in calo,
+            # baseline dei non-hashed invariata, cosi' regressioni ed eventi senza catena restano segnalati
+            previous = load_checkpoint(args.checkpoint_file) or {}
+            present = max(present, previous.get("total_present", 0))
+            baseline = previous.get("unhashed_baseline", 0)
         save_checkpoint(args.checkpoint_file, last_event_id, last_valid_hash,
                         prev_total + verified_count, last_recorded,
-                        unhashed_baseline=unhashed_count,
-                        total_present=(total_present if total_present is not None else prev_present))
+                        unhashed_baseline=baseline, total_present=present)
         if not args.quiet:
             print(f"[CHECKPOINT] Salvato stato aggiornato su {args.checkpoint_file}")
 
@@ -646,5 +679,15 @@ def main():
     sys.exit(0 if is_all_ok else 1)
 
 
+def cli():
+    # Un traceback uscirebbe con 1, indistinguibile da una violazione: il loop deve invece ritentare la full.
+    try:
+        main()
+    except Exception as e:
+        print(f"AUDIT-INTEGRITY-ERROR: verifica interrotta da un errore imprevisto: {type(e).__name__}: {e}",
+              file=sys.stderr)
+        sys.exit(2)
+
+
 if __name__ == "__main__":
-    main()
+    cli()
